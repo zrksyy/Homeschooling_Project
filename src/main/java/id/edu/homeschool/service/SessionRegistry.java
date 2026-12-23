@@ -2,7 +2,7 @@ package id.edu.homeschool.service;
 
 import id.edu.homeschool.model.AccountStatus;
 import id.edu.homeschool.model.UserAccount;
-import id.edu.homeschool.repository.Repository;
+import id.edu.homeschool.dao.Dao;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Map;
@@ -11,10 +11,10 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Process-local session registry; session tokens are not persisted. */
 public final class SessionRegistry {
     private final Map<String, String> sessions = new ConcurrentHashMap<>();
-    private final Repository<UserAccount> accounts;
+    private final Dao<UserAccount> accounts;
     private final SecureRandom random = new SecureRandom();
 
-    public SessionRegistry(Repository<UserAccount> accounts) { this.accounts = accounts; }
+    public SessionRegistry(Dao<UserAccount> accounts) { this.accounts = accounts; }
 
     String create(UserAccount account) {
         byte[] bytes = new byte[32];

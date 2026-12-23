@@ -3,7 +3,7 @@ package id.edu.homeschool.service;
 import id.edu.homeschool.model.LearningTask;
 import id.edu.homeschool.model.Subject;
 import id.edu.homeschool.model.TaskProgressEntry;
-import id.edu.homeschool.repository.RepositoryException;
+import id.edu.homeschool.dao.DaoException;
 import id.edu.homeschool.support.TestEnvironment;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -80,11 +80,11 @@ class LiveSearchServiceTest {
         assertEquals(1, environment.learning.searchTaskHistory(teacher.token(), student.accountId(), "matematika").size());
         assertTrue(environment.learning.searchTaskHistory(teacher.token(), student.accountId(), "fisika").isEmpty());
         assertEquals(1, environment.learning.searchTaskHistory(teacher.token(), student.accountId(), "").size());
-        assertTrue(environment.repositories.tasks().findById(algebra.getId()).orElseThrow().isCompleted());
+        assertTrue(environment.daos.tasks().findById(algebra.getId()).orElseThrow().isCompleted());
     }
 
     @Test void failedMasterUpdateRollsBackTheHistoryRow() throws Exception {
-        try (Connection connection = environment.repositories.database().getConnection();
+        try (Connection connection = environment.daos.database().getConnection();
              Statement statement = connection.createStatement()) {
             statement.execute("""
                     CREATE TRIGGER fail_task_update
@@ -95,11 +95,11 @@ class LiveSearchServiceTest {
                     """);
         }
 
-        assertThrows(RepositoryException.class,
+        assertThrows(DaoException.class,
                 () -> environment.learning.setTaskCompleted(student.token(), algebra.getId(), true));
-        assertTrue(environment.repositories.taskProgress().findByStudent(student.accountId()).isEmpty(),
+        assertTrue(environment.daos.taskProgress().findByStudent(student.accountId()).isEmpty(),
                 "Riwayat yang sudah di-insert harus dibatalkan oleh rollback.");
-        assertFalse(environment.repositories.tasks().findById(algebra.getId()).orElseThrow().isCompleted(),
+        assertFalse(environment.daos.tasks().findById(algebra.getId()).orElseThrow().isCompleted(),
                 "Status tugas tidak boleh berubah ketika transaksi gagal.");
     }
 }

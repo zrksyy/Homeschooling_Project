@@ -3,7 +3,7 @@ package id.edu.homeschool.service;
 import id.edu.homeschool.model.AccountRole;
 import id.edu.homeschool.model.AccountStatus;
 import id.edu.homeschool.model.UserAccount;
-import id.edu.homeschool.repository.Repository;
+import id.edu.homeschool.dao.Dao;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -12,11 +12,11 @@ import java.util.Optional;
 public final class AuthService {
     private static final int MIN_PASSWORD_LENGTH = 12;
     private static final int MAX_PASSWORD_LENGTH = 128;
-    private final Repository<UserAccount> accounts;
+    private final Dao<UserAccount> accounts;
     private final SessionRegistry sessions;
     private final PasswordHasher passwordHasher = new PasswordHasher();
 
-    public AuthService(Repository<UserAccount> accounts, SessionRegistry sessions) {
+    public AuthService(Dao<UserAccount> accounts, SessionRegistry sessions) {
         this.accounts = Objects.requireNonNull(accounts);
         this.sessions = Objects.requireNonNull(sessions);
     }

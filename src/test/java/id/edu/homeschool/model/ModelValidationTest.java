@@ -6,8 +6,7 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
 class ModelValidationTest {
-    @Test void requiresValidProfileAndSessionFields() {
-        assertThrows(IllegalArgumentException.class, () -> new StudentProfile(" ", LocalDate.now().minusYears(10), "SMP", "Visual"));
+    @Test void requiresValidSessionFields() {
         assertThrows(IllegalArgumentException.class, () -> new StudySession("math", LocalDate.now(), null, 30, ""));
         assertThrows(IllegalArgumentException.class, () -> new StudySession("math", LocalDate.now(), java.time.LocalTime.NOON, 0, ""));
     }

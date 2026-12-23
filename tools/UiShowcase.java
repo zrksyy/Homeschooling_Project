@@ -1,13 +1,13 @@
-import id.edu.homeschool.repository.ApplicationRepositories;
+import id.edu.homeschool.dao.ApplicationDaos;
 import id.edu.homeschool.service.AuthService;
 import id.edu.homeschool.service.ConnectionService;
 import id.edu.homeschool.service.DemoDataService;
 import id.edu.homeschool.service.LearningWorkspaceService;
 import id.edu.homeschool.service.SessionRegistry;
 import id.edu.homeschool.service.UserSession;
-import id.edu.homeschool.ui.AppShell;
-import id.edu.homeschool.ui.AuthScreen;
-import id.edu.homeschool.ui.Workspace;
+import id.edu.homeschool.view.AppShell;
+import id.edu.homeschool.view.AuthScreen;
+import id.edu.homeschool.view.Workspace;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -35,13 +35,13 @@ public final class UiShowcase {
         outputDirectory = Path.of("target", "screenshots");
         Files.createDirectories(outputDirectory);
 
-        ApplicationRepositories repositories = new ApplicationRepositories(dataDirectory);
-        SessionRegistry sessions = new SessionRegistry(repositories.accounts());
-        AuthService auth = new AuthService(repositories.accounts(), sessions);
-        ConnectionService connections = new ConnectionService(repositories.accounts(), repositories.invitations(),
-                repositories.connectionRequests(), repositories.connections(), sessions);
-        LearningWorkspaceService learning = new LearningWorkspaceService(repositories, sessions);
-        DemoDataService demo = new DemoDataService(repositories, auth, connections, learning);
+        ApplicationDaos daos = new ApplicationDaos(dataDirectory);
+        SessionRegistry sessions = new SessionRegistry(daos.accounts());
+        AuthService auth = new AuthService(daos.accounts(), sessions);
+        ConnectionService connections = new ConnectionService(daos.accounts(), daos.invitations(),
+                daos.connectionRequests(), daos.connections(), sessions);
+        LearningWorkspaceService learning = new LearningWorkspaceService(daos, sessions);
+        DemoDataService demo = new DemoDataService(daos, auth, connections, learning);
         demo.seedIfNeeded();
 
         UserSession teacher = auth.login("rani@demo.test", "DemoGuru2024!".toCharArray());
@@ -53,7 +53,7 @@ public final class UiShowcase {
             } catch (Exception ignored) {
                 // The showcase falls back to the default look and feel.
             }
-            id.edu.homeschool.ui.design.LookAndFeel.apply();
+            id.edu.homeschool.view.design.LookAndFeel.apply();
         });
 
         captureAuth(auth, demo);
@@ -64,8 +64,26 @@ public final class UiShowcase {
         captureMaterialDetail(auth, connections, learning, demo, teacher);
         captureAddForm(auth, connections, learning, demo, teacher);
         captureNarrow(auth, connections, learning, demo, teacher);
+        captureLight(auth, connections, learning, demo, teacher);
         System.out.println("Screenshots written to " + outputDirectory.toAbsolutePath());
         System.exit(0);
+    }
+
+
+    /** Captures key pages in the light palette to prove both themes render cleanly. */
+    private static void captureLight(AuthService auth, ConnectionService connections,
+            LearningWorkspaceService learning, DemoDataService demo, UserSession teacher) throws Exception {
+        id.edu.homeschool.view.design.Theme.setDark(false);
+        id.edu.homeschool.view.design.LookAndFeel.apply();
+        AppShell shell = new AppShell(new Workspace(auth, connections, learning, null, demo, teacher), () -> { });
+        JFrame frame = shellFrame(shell);
+        capture(frame, "26-terang-dashboard");
+        shell.showPage("tasks");
+        capture(frame, "27-terang-tugas");
+        shell.showPage("history");
+        capture(frame, "28-terang-riwayat-tugas");
+        id.edu.homeschool.view.design.Theme.setDark(true);
+        id.edu.homeschool.view.design.LookAndFeel.apply();
     }
 
     /** Captures the smallest supported window size to check the responsive layout. */
@@ -146,7 +164,7 @@ public final class UiShowcase {
     /** Opens the real material detail window and captures what the user sees. */
     private static void captureMaterialDetail(AuthService auth, ConnectionService connections,
             LearningWorkspaceService learning, DemoDataService demo, UserSession teacher) throws Exception {
-        String studentId = new ApplicationRepositories(Path.of("target", "showcase-data")).accounts().findAll().stream()
+        String studentId = new ApplicationDaos(Path.of("target", "showcase-data")).accounts().findAll().stream()
                 .filter(account -> account.getRole() == id.edu.homeschool.model.AccountRole.SISWA)
                 .map(id.edu.homeschool.model.UserAccount::getId).findFirst().orElseThrow();
         var material = learning.materials(teacher.token(), studentId).getFirst();
@@ -180,13 +198,13 @@ public final class UiShowcase {
         watcher.setDaemon(true);
         watcher.start();
 
-        SwingUtilities.invokeAndWait(() -> id.edu.homeschool.ui.design.DetailDialog.show(frame, material.getTitle(),
+        SwingUtilities.invokeAndWait(() -> id.edu.homeschool.view.design.DetailDialog.show(frame, material.getTitle(),
                 "Mata pelajaran Matematika",
-                id.edu.homeschool.ui.design.DetailDialog.sections(
-                        new id.edu.homeschool.ui.design.DetailDialog.Section("Tujuan pembelajaran", material.getObjectives()),
-                        new id.edu.homeschool.ui.design.DetailDialog.Section("Materi", material.getContent()),
-                        new id.edu.homeschool.ui.design.DetailDialog.Section("Lokasi / URL", material.getLocation())),
-                List.of(id.edu.homeschool.ui.design.Ui.tag("Data demo"))));
+                id.edu.homeschool.view.design.DetailDialog.sections(
+                        new id.edu.homeschool.view.design.DetailDialog.Section("Tujuan pembelajaran", material.getObjectives()),
+                        new id.edu.homeschool.view.design.DetailDialog.Section("Materi", material.getContent()),
+                        new id.edu.homeschool.view.design.DetailDialog.Section("Lokasi / URL", material.getLocation())),
+                List.of(id.edu.homeschool.view.design.Ui.tag("Data demo"))));
         watcher.join(6000);
         frame.setVisible(false);
     }
@@ -204,7 +222,7 @@ public final class UiShowcase {
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         frame.setSize(1360, 860);
         frame.setLocationRelativeTo(null);
-        id.edu.homeschool.ui.design.GlassCanvas canvas = new id.edu.homeschool.ui.design.GlassCanvas();
+        id.edu.homeschool.view.design.GlassCanvas canvas = new id.edu.homeschool.view.design.GlassCanvas();
         canvas.setLayout(new java.awt.CardLayout());
         AuthScreen screen = new AuthScreen(auth, session -> { }, demo);
         canvas.add(screen, "auth");
@@ -228,7 +246,7 @@ public final class UiShowcase {
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         frame.setSize(1360, 860);
         frame.setLocationRelativeTo(null);
-        id.edu.homeschool.ui.design.GlassCanvas canvas = new id.edu.homeschool.ui.design.GlassCanvas();
+        id.edu.homeschool.view.design.GlassCanvas canvas = new id.edu.homeschool.view.design.GlassCanvas();
         canvas.setLayout(new java.awt.CardLayout());
         canvas.add(new AuthScreen(auth, session -> { }, demo), "auth");
         ((java.awt.CardLayout) canvas.getLayout()).show(canvas, "auth");
@@ -247,6 +265,8 @@ public final class UiShowcase {
         capture(frame, "04-pengajar-materi");
         shell.showPage("tasks");
         capture(frame, "05-pengajar-tugas");
+        shell.showPage("history");
+        capture(frame, "05c-pengajar-riwayat-tugas");
         shell.showPage("goals");
         capture(frame, "05b-pengajar-target-belajar");
         shell.showPage("schedule");
@@ -274,6 +294,8 @@ public final class UiShowcase {
         capture(frame, "14-siswa-materi");
         shell.showPage("tasks");
         capture(frame, "15-siswa-tugas");
+        shell.showPage("history");
+        capture(frame, "15b-siswa-riwayat-tugas");
         shell.showPage("progress");
         capture(frame, "16-siswa-laporan-progres");
         shell.showPage("teachers");
@@ -299,7 +321,7 @@ public final class UiShowcase {
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         frame.setSize(1360, 860);
         frame.setLocationRelativeTo(null);
-        id.edu.homeschool.ui.design.GlassCanvas canvas = new id.edu.homeschool.ui.design.GlassCanvas();
+        id.edu.homeschool.view.design.GlassCanvas canvas = new id.edu.homeschool.view.design.GlassCanvas();
         canvas.setLayout(new java.awt.CardLayout());
         canvas.add(shell, "app");
         ((java.awt.CardLayout) canvas.getLayout()).show(canvas, "app");

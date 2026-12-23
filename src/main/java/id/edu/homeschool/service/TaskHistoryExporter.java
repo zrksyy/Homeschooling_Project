@@ -47,14 +47,37 @@ public final class TaskHistoryExporter {
      */
     public static void write(Path target, Format format, String title, String rangeText,
             List<TaskProgressEntry> rows, TaskHistorySummary summary) throws IOException {
+        if (target == null) throw new IOException("Lokasi berkas wajib dipilih.");
+        if (format == null) throw new IOException("Format ekspor wajib dipilih.");
+        List<TaskProgressEntry> safeRows = rows == null ? List.of() : rows;
+        TaskHistorySummary safeSummary = summary == null ? new TaskHistorySummary(0, 0, 0) : summary;
+        String safeTitle = title == null ? "Riwayat tugas" : title;
+        String safeRange = rangeText == null ? "" : rangeText;
+        // Write beside the target first and only move over it after a complete write, so a
+        // failed export can never delete or truncate a file the user already had there.
+        Path directory = target.toAbsolutePath().getParent();
+        Path temporary = Files.createTempFile(directory, ".riwayat-tugas-", ".tmp");
         try {
             if (format == Format.PDF) {
-                writePdf(target, title, rangeText, rows, summary);
+                writePdf(temporary, safeTitle, safeRange, safeRows, safeSummary);
             } else {
-                writeCsv(target, rows);
+                writeCsv(temporary, safeRows);
+            }
+            try {
+                Files.move(temporary, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException | RuntimeException exception) {  // DocumentException is a RuntimeException in OpenPDF
-            Files.deleteIfExists(target);
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException cleanup) {
+                exception.addSuppressed(cleanup);
+            }
+            if (exception instanceof IOException io) {
+                throw new IOException("Berkas tidak dapat disimpan: " + io.getMessage(), io);
+            }
             throw new IOException("Berkas tidak dapat disimpan: " + exception.getMessage(), exception);
         }
     }
@@ -81,6 +104,12 @@ public final class TaskHistoryExporter {
     /** Quotes a value when it holds a comma, a quote or a line break, and doubles any quote inside. */
     static String csvCell(String value) {
         String safe = value == null ? "" : value;
+        // Neutralise spreadsheet formula injection: a cell that starts with =, +, - or @
+        // (after optional blanks) would otherwise run as a formula when opened in Excel.
+        String stripped = safe.stripLeading();
+        if (!stripped.isEmpty() && "=+-@".indexOf(stripped.charAt(0)) >= 0) {
+            safe = "'" + safe;
+        }
         boolean quote = safe.indexOf(',') >= 0 || safe.indexOf('"') >= 0
                 || safe.indexOf('\n') >= 0 || safe.indexOf('\r') >= 0;
         return quote ? "\"" + safe.replace("\"", "\"\"") + "\"" : safe;
@@ -119,7 +148,7 @@ public final class TaskHistoryExporter {
             document.add(table);
             document.add(new Paragraph(" "));
             document.add(new Paragraph(String.format(Locale.ROOT,
-                    "Total riwayat: %d   |   Tugas selesai saat ini: %d   |   Penyelesaian dibatalkan: %d",
+                    "Total riwayat: %d   |   Selisih penyelesaian pada filter: %d   |   Penyelesaian dibatalkan: %d",
                     summary.totalRows(), summary.currentlyDone(), summary.cancelledRows()), bold));
             // Closing the document writes the PDF into the stream; the stream closes after it.
             document.close();

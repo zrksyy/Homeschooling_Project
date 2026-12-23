@@ -51,17 +51,17 @@ class ConnectionFlowTest {
         ConnectionRequestSummary request = environment.connections.requestConnection(student.token(), invitation.code());
 
         // The code is not burned while the request is still waiting for a decision.
-        assertEquals(InvitationStatus.ACTIVE, environment.repositories.invitations().findAll().getFirst().getStatus());
+        assertEquals(InvitationStatus.ACTIVE, environment.daos.invitations().findAll().getFirst().getStatus());
         assertEquals(1, environment.connections.ownInvitations(teacher.token()).getFirst().pendingRequests());
 
         environment.connections.reject(teacher.token(), request.id());
-        assertEquals(InvitationStatus.ACTIVE, environment.repositories.invitations().findAll().getFirst().getStatus());
+        assertEquals(InvitationStatus.ACTIVE, environment.daos.invitations().findAll().getFirst().getStatus());
 
         // After a rejection the student may request again with the same code.
         ConnectionRequestSummary second = environment.connections.requestConnection(student.token(), invitation.code());
         assertEquals(ConnectionRequestStatus.PENDING, second.status());
         environment.connections.approve(teacher.token(), second.id());
-        assertEquals(InvitationStatus.USED, environment.repositories.invitations().findAll().getFirst().getStatus());
+        assertEquals(InvitationStatus.USED, environment.daos.invitations().findAll().getFirst().getStatus());
     }
 
     @Test void duplicatePendingRequestIsRejectedButAnotherTeacherCanBeUsed() {
@@ -101,7 +101,7 @@ class ConnectionFlowTest {
         environment.connections.removeConnection(teacher.token(), student.accountId());
         assertTrue(environment.connections.activeStudentsForTeacher(teacher.token()).isEmpty());
         assertTrue(environment.connections.activeTeachersForStudent(student.token()).isEmpty());
-        assertFalse(environment.repositories.connections().findAll().stream()
+        assertFalse(environment.daos.connections().findAll().stream()
                 .anyMatch(value -> value.getStatus() == ConnectionStatus.ACTIVE));
     }
 }

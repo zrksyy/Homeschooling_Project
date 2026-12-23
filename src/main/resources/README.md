@@ -18,7 +18,7 @@ di layar masuk dan di sidebar — **tanpa perlu mengubah satu baris kode**.
 ## Jika folder ini kosong
 
 Aplikasi tetap berjalan normal. Logo digambar secara vektor oleh
-`id.edu.homeschool.ui.design.AppLogo`, sehingga:
+`id.edu.homeschool.view.design.AppLogo`, sehingga:
 
 - project tidak memerlukan dependensi gambar tambahan,
 - logo tetap tajam pada monitor resolusi tinggi maupun skalasi DPI,

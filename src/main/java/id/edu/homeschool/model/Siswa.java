@@ -1,6 +1,5 @@
 package id.edu.homeschool.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.time.LocalDate;
 
 public class Siswa extends Pengguna {
@@ -23,6 +22,5 @@ public class Siswa extends Pengguna {
     public void setEducationLevel(String educationLevel) { this.educationLevel = required(educationLevel, "Jenjang pendidikan"); }
     public String getLearningPreferences() { return learningPreferences; }
     public void setLearningPreferences(String preferences) { learningPreferences = required(preferences, "Preferensi belajar"); }
-    @JsonIgnore
     @Override public String getRoleLabel() { return "Siswa"; }
 }

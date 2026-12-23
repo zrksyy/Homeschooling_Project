@@ -9,7 +9,7 @@ import id.edu.homeschool.model.TeacherConnectionRequest;
 import id.edu.homeschool.model.TeacherInvitation;
 import id.edu.homeschool.model.TeacherStudentConnection;
 import id.edu.homeschool.model.UserAccount;
-import id.edu.homeschool.repository.Repository;
+import id.edu.homeschool.dao.Dao;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -25,22 +25,22 @@ import java.util.Objects;
 /** Invitation-based teacher/student connection workflow for the local single-process prototype. */
 public final class ConnectionService {
     private static final Duration INVITATION_LIFETIME = Duration.ofDays(7);
-    private final Repository<UserAccount> accounts;
-    private final Repository<TeacherInvitation> invitations;
-    private final Repository<TeacherConnectionRequest> requests;
-    private final Repository<TeacherStudentConnection> connections;
+    private final Dao<UserAccount> accounts;
+    private final Dao<TeacherInvitation> invitations;
+    private final Dao<TeacherConnectionRequest> requests;
+    private final Dao<TeacherStudentConnection> connections;
     private final SessionRegistry sessions;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
-    public ConnectionService(Repository<UserAccount> accounts, Repository<TeacherInvitation> invitations,
-            Repository<TeacherConnectionRequest> requests, Repository<TeacherStudentConnection> connections,
+    public ConnectionService(Dao<UserAccount> accounts, Dao<TeacherInvitation> invitations,
+            Dao<TeacherConnectionRequest> requests, Dao<TeacherStudentConnection> connections,
             SessionRegistry sessions) {
         this(accounts, invitations, requests, connections, sessions, Clock.systemUTC());
     }
 
-    public ConnectionService(Repository<UserAccount> accounts, Repository<TeacherInvitation> invitations,
-            Repository<TeacherConnectionRequest> requests, Repository<TeacherStudentConnection> connections,
+    public ConnectionService(Dao<UserAccount> accounts, Dao<TeacherInvitation> invitations,
+            Dao<TeacherConnectionRequest> requests, Dao<TeacherStudentConnection> connections,
             SessionRegistry sessions, Clock clock) {
         this.accounts = Objects.requireNonNull(accounts);
         this.invitations = Objects.requireNonNull(invitations);

@@ -6,7 +6,7 @@ import id.edu.homeschool.model.Evaluation;
 import id.edu.homeschool.model.LearningGoal;
 import id.edu.homeschool.model.LearningTask;
 import id.edu.homeschool.model.Subject;
-import id.edu.homeschool.repository.ApplicationRepositories;
+import id.edu.homeschool.dao.ApplicationDaos;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
@@ -16,7 +16,7 @@ class LearningServiceTest {
     @TempDir Path directory;
 
     @Test void producesDashboardAndFilteredProgressFromRepositories() {
-        LearningService service = new LearningService(new ApplicationRepositories(directory));
+        LearningService service = new LearningService(new ApplicationDaos(directory));
         Subject subject = service.saveSubject(new Subject("Sains", "Eksperimen"));
         LearningTask task = new LearningTask("Laporan", subject.getId(), LocalDate.now().plusDays(2));
         task.setCompleted(true); service.saveTask(task);

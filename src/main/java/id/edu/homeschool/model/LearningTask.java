@@ -1,6 +1,5 @@
 package id.edu.homeschool.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.time.LocalDate;
 
 /** An assignment with its instruction text, due date and completion state. */
@@ -38,7 +37,6 @@ public class LearningTask extends LearningItem {
     public String getInstructions() { return instructions; }
     public void setInstructions(String value) { this.instructions = value == null ? "" : value.trim(); }
 
-    @JsonIgnore
     @Override public String getStatusLabel() {
         if (completed) return "Selesai";
         return isOverdue(LocalDate.now()) ? "Terlambat" : "Belum selesai";

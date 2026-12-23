@@ -1,8 +1,5 @@
 package id.edu.homeschool.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.LocalDate;
 import java.util.UUID;
 
@@ -15,13 +12,12 @@ public final class Evaluation {
     private String notes = "";
 
     public Evaluation() { }
-    @JsonCreator
-    public Evaluation(@JsonProperty("id") String id,
-                      @JsonProperty("subjectId") String subjectId,
-                      @JsonProperty("date") LocalDate date,
-                      @JsonProperty("score") double score,
-                      @JsonProperty("maximumScore") double maximumScore,
-                      @JsonProperty("notes") String notes) {
+    public Evaluation(String id,
+                      String subjectId,
+                      LocalDate date,
+                      double score,
+                      double maximumScore,
+                      String notes) {
         if (id != null) setId(id);
         setSubjectId(subjectId);
         setDate(date);
@@ -52,6 +48,5 @@ public final class Evaluation {
     }
     public String getNotes() { return notes; }
     public void setNotes(String value) { notes = value == null ? "" : value.trim(); }
-    @JsonIgnore
     public double getPercentage() { return maximumScore == 0 ? 0 : score / maximumScore * 100.0; }
 }

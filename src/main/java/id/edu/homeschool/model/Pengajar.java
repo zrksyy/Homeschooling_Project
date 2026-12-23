@@ -1,6 +1,5 @@
 package id.edu.homeschool.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 public final class Pengajar extends Pengguna {
     private String expertise;
     private String qualifications = "";
@@ -13,6 +12,5 @@ public final class Pengajar extends Pengguna {
     public void setExpertise(String expertise) { this.expertise = required(expertise, "Bidang keahlian"); }
     public String getQualifications() { return qualifications; }
     public void setQualifications(String qualifications) { this.qualifications = qualifications == null ? "" : qualifications.trim(); }
-    @JsonIgnore
     @Override public String getRoleLabel() { return "Pengajar"; }
 }

@@ -5,7 +5,7 @@ import id.edu.homeschool.model.Subject;
 import id.edu.homeschool.model.LearningMaterial;
 import id.edu.homeschool.model.Evaluation;
 import java.time.LocalDate;
-import id.edu.homeschool.repository.ApplicationRepositories;
+import id.edu.homeschool.dao.ApplicationDaos;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,14 +15,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LearningWorkspaceServiceTest {
     @TempDir Path temp;
-    private ApplicationRepositories repos;
+    private ApplicationDaos repos;
     private AuthService auth;
     private ConnectionService connections;
     private LearningWorkspaceService workspace;
     private UserSession teacher, otherTeacher, student, otherStudent;
 
     @BeforeEach void setup() {
-        repos = new ApplicationRepositories(temp);
+        repos = new ApplicationDaos(temp);
         SessionRegistry registry = new SessionRegistry(repos.accounts());
         auth = new AuthService(repos.accounts(), registry);
         connections = new ConnectionService(repos.accounts(), repos.invitations(), repos.connectionRequests(), repos.connections(), registry);
@@ -64,7 +64,7 @@ class LearningWorkspaceServiceTest {
         assertEquals(material.getId(), workspace.materials(student.token(), student.accountId()).getFirst().getId());
         assertEquals(evaluation.getId(), workspace.evaluations(teacher.token(), student.accountId()).getFirst().getId());
         // Session tokens are process-local, so verify the persisted access map and record files directly after reload.
-        var persisted = new ApplicationRepositories(temp);
+        var persisted = new ApplicationDaos(temp);
         assertTrue(persisted.learningAccessGrants().findAll().stream().anyMatch(g -> g.getResourceId().equals(material.getId())));
         assertEquals(material.getId(), persisted.materials().findById(material.getId()).orElseThrow().getId());
     }

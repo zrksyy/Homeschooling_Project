@@ -1,8 +1,8 @@
 package id.edu.homeschool.service;
 
 import id.edu.homeschool.model.AccountRole;
-import id.edu.homeschool.repository.ApplicationRepositories;
-import id.edu.homeschool.repository.DatabaseManager;
+import id.edu.homeschool.dao.ApplicationDaos;
+import id.edu.homeschool.dao.DatabaseManager;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.List;
@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DemoDataServiceTest {
 
     @TempDir Path temp;
-    private ApplicationRepositories repositories;
+    private ApplicationDaos daos;
     private SessionRegistry sessions;
     private AuthService auth;
     private ConnectionService connections;
@@ -30,13 +30,13 @@ class DemoDataServiceTest {
     private DemoDataService demo;
 
     @BeforeEach void setUp() {
-        repositories = new ApplicationRepositories(temp);
-        sessions = new SessionRegistry(repositories.accounts());
-        auth = new AuthService(repositories.accounts(), sessions);
-        connections = new ConnectionService(repositories.accounts(), repositories.invitations(),
-                repositories.connectionRequests(), repositories.connections(), sessions);
-        learning = new LearningWorkspaceService(repositories, sessions);
-        demo = new DemoDataService(repositories, auth, connections, learning);
+        daos = new ApplicationDaos(temp);
+        sessions = new SessionRegistry(daos.accounts());
+        auth = new AuthService(daos.accounts(), sessions);
+        connections = new ConnectionService(daos.accounts(), daos.invitations(),
+                daos.connectionRequests(), daos.connections(), sessions);
+        learning = new LearningWorkspaceService(daos, sessions);
+        demo = new DemoDataService(daos, auth, connections, learning);
     }
 
     @Test void seedingCreatesAccountsConnectionsAndLearningRecords() {
@@ -56,10 +56,12 @@ class DemoDataServiceTest {
         // The curriculum of the demo student is complete and internally consistent.
         assertEquals(7, learning.subjects(student.token(), student.accountId()).size());
         assertTrue(learning.materials(student.token(), student.accountId()).size() >= 8);
-        assertTrue(learning.tasks(student.token(), student.accountId()).size() >= 6);
-        assertTrue(learning.sessions(student.token(), student.accountId()).size() >= 6);
-        assertTrue(learning.evaluations(student.token(), student.accountId()).size() >= 6);
-        assertTrue(learning.goals(student.token(), student.accountId()).size() >= 4);
+        // Exact counts of Dimas's own plan (the old >=6/6/4 expectations predated the
+        // per-student plans and no longer describe the seeded data).
+        assertEquals(6, learning.tasks(student.token(), student.accountId()).size());
+        assertEquals(4, learning.sessions(student.token(), student.accountId()).size());
+        assertEquals(5, learning.evaluations(student.token(), student.accountId()).size());
+        assertEquals(3, learning.goals(student.token(), student.accountId()).size());
 
         // Every material points at a subject that belongs to the same student.
         var subjectIds = learning.subjects(student.token(), student.accountId()).stream()
@@ -105,24 +107,24 @@ class DemoDataServiceTest {
 
     @Test void seedingIsNotRepeatedAndUserDataIsNotOverwritten() {
         demo.seedIfNeeded();
-        int accountsAfterFirstRun = repositories.accounts().findAll().size();
-        int subjectsAfterFirstRun = repositories.subjects().findAll().size();
+        int accountsAfterFirstRun = daos.accounts().findAll().size();
+        int subjectsAfterFirstRun = daos.subjects().findAll().size();
 
         // The user deletes one demo record and adds a record of their own.
         UserSession teacher = auth.login("rani@demo.test", "DemoGuru2024!".toCharArray());
         UserSession student = auth.login("dimas@demo.test", "DemoSiswa2024!".toCharArray());
         learning.saveSubject(teacher.token(), student.accountId(),
                 new id.edu.homeschool.model.Subject("Mata Pelajaran Buatan_User", "Dibuat manual"));
-        int subjectsBeforeSecondRun = repositories.subjects().findAll().size();
+        int subjectsBeforeSecondRun = daos.subjects().findAll().size();
 
         demo.seedIfNeeded();
 
-        assertEquals(accountsAfterFirstRun, repositories.accounts().findAll().size(),
+        assertEquals(accountsAfterFirstRun, daos.accounts().findAll().size(),
                 "Akun demo tidak boleh dibuat dua kali.");
-        assertEquals(subjectsBeforeSecondRun, repositories.subjects().findAll().size(),
+        assertEquals(subjectsBeforeSecondRun, daos.subjects().findAll().size(),
                 "Mata pelajaran pengguna tidak boleh ditimpa oleh data demo.");
         assertTrue(subjectsAfterFirstRun < subjectsBeforeSecondRun);
-        assertTrue(repositories.subjects().findAll().stream()
+        assertTrue(daos.subjects().findAll().stream()
                 .anyMatch(subject -> subject.getName().equals("Mata Pelajaran Buatan_User")));
     }
 
@@ -149,5 +151,86 @@ class DemoDataServiceTest {
         assertThrows(SecurityException.class,
                 () -> learning.evaluations(second.token(), first.accountId()));
         assertTrue(learning.tasks(first.token(), first.accountId()).size() > 0);
+    }
+
+    @Test void demoLearningRecordsAreUniquePerStudent() {
+        demo.seedIfNeeded();
+        String[] emails = {"dimas@demo.test", "nadia@demo.test", "yusuf@demo.test", "aulia@demo.test"};
+        java.util.Set<String> evaluations = new java.util.HashSet<>();
+        java.util.Set<String> goals = new java.util.HashSet<>();
+        java.util.Set<String> tasks = new java.util.HashSet<>();
+        java.util.Set<String> sessions = new java.util.HashSet<>();
+        for (String email : emails) {
+            UserSession student = auth.login(email, "DemoSiswa2024!".toCharArray());
+            String id = student.accountId();
+            var subjectNames = learning.subjectNames(student.token(), id);
+            for (var evaluation : learning.evaluations(student.token(), id)) {
+                String key = subjectNames.get(evaluation.getSubjectId()) + "|" + evaluation.getDate()
+                        + "|" + evaluation.getScore() + "|" + evaluation.getMaximumScore()
+                        + "|" + evaluation.getNotes();
+                assertTrue(evaluations.add(key), "Evaluasi demo tidak boleh sama antar siswa: " + key);
+            }
+            for (var goal : learning.goals(student.token(), id)) {
+                String key = goal.getDescription() + "|" + goal.getTargetDate() + "|" + goal.isAchieved();
+                assertTrue(goals.add(key), "Target demo tidak boleh sama antar siswa: " + key);
+            }
+            for (var task : learning.tasks(student.token(), id)) {
+                String key = task.getTitle() + "|" + task.getInstructions();
+                assertTrue(tasks.add(key), "Tugas demo tidak boleh sama antar siswa: " + key);
+            }
+            for (var session : learning.sessions(student.token(), id)) {
+                String key = subjectNames.get(session.getSubjectId()) + "|" + session.getDate()
+                        + "|" + session.getStartTime() + "|" + session.getDurationMinutes()
+                        + "|" + session.getNotes();
+                assertTrue(sessions.add(key), "Sesi demo tidak boleh sama antar siswa: " + key);
+            }
+        }
+    }
+
+    @Test void oldIdenticalDemoDataIsRepairedOnceAndUserDataSurvives() throws Exception {
+        demo.seedIfNeeded();
+        UserSession teacher = auth.login("rani@demo.test", "DemoGuru2024!".toCharArray());
+        UserSession nadia = auth.login("nadia@demo.test", "DemoSiswa2024!".toCharArray());
+        UserSession dimas = auth.login("dimas@demo.test", "DemoSiswa2024!".toCharArray());
+
+        // Simulate a database seeded by the older shared-list design: Nadia's evaluations are
+        // overwritten with Dimas's content and the repair version marker does not exist yet.
+        var dimasEvaluations = learning.evaluations(dimas.token(), dimas.accountId());
+        var nadiaEvaluations = learning.evaluations(nadia.token(), nadia.accountId());
+        for (int i = 0; i < nadiaEvaluations.size(); i++) {
+            var copy = nadiaEvaluations.get(i);
+            var source = dimasEvaluations.get(i);
+            copy.setDate(source.getDate());
+            copy.setScores(source.getScore(), source.getMaximumScore());
+            copy.setNotes(source.getNotes());
+            daos.evaluations().save(copy);
+        }
+        // A goal the user created themselves must survive the repair untouched.
+        var userGoal = learning.saveGoal(teacher.token(), nadia.accountId(),
+                new id.edu.homeschool.model.LearningGoal("Target buatan pengguna Nadia",
+                        LocalDate.now().plusDays(20)));
+        try (var connection = daos.database().getConnection();
+             var statement = connection.prepareStatement(
+                     "DELETE FROM app_migrations WHERE name LIKE 'demo-seed-%'")) {
+            statement.executeUpdate();
+        }
+
+        new DemoDataService(daos, auth, connections, learning).seedIfNeeded();
+
+        var repaired = learning.evaluations(nadia.token(), nadia.accountId());
+        assertEquals(4, repaired.size());
+        assertTrue(repaired.stream().noneMatch(evaluation ->
+                        dimasEvaluations.stream().anyMatch(other ->
+                                other.getNotes().equals(evaluation.getNotes()))),
+                "Evaluasi Nadia harus kembali ke rencananya sendiri, bukan salinan Dimas.");
+        assertTrue(learning.goals(nadia.token(), nadia.accountId()).stream()
+                        .anyMatch(goal -> goal.getId().equals(userGoal.getId())),
+                "Target buatan pengguna tidak boleh dihapus oleh perbaikan demo.");
+        int tasksAfterRepair = daos.tasks().findAll().size();
+
+        // The repair runs once: a second start changes nothing.
+        new DemoDataService(daos, auth, connections, learning).seedIfNeeded();
+        assertEquals(tasksAfterRepair, daos.tasks().findAll().size());
+        assertEquals(4, learning.evaluations(nadia.token(), nadia.accountId()).size());
     }
 }

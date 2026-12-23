@@ -1,2 +1,2 @@
-/** Logika aplikasi yang menghubungkan model, repository, dan antarmuka. */
+/** Logika aplikasi yang menghubungkan model, DAO, dan view. */
 package id.edu.homeschool.service;

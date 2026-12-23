@@ -1,6 +1,5 @@
 package id.edu.homeschool.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -55,7 +54,6 @@ public final class UserAccount {
     public String getEducationLevel() { return educationLevel; }
     public void setEducationLevel(String educationLevel) { this.educationLevel = educationLevel == null ? "" : educationLevel.trim(); }
 
-    @JsonIgnore
     public boolean isActive() { return status == AccountStatus.ACTIVE; }
 
     private static String required(String value, String label) {

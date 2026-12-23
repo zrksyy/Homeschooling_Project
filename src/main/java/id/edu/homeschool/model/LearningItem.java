@@ -1,6 +1,5 @@
 package id.edu.homeschool.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.UUID;
 
 /** Common identity and title for dated tasks and learning goals. */
@@ -23,7 +22,6 @@ public abstract class LearningItem {
     public void setTitle(String title) { this.title = requireText(title, "Judul"); }
 
     /** Concrete learning items provide their own user-facing status. */
-    @JsonIgnore
     public abstract String getStatusLabel();
 
     /** Validates that a value is present. A missing value is a user input error, not a null-pointer bug. */

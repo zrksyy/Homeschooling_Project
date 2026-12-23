@@ -3,8 +3,7 @@ package id.edu.homeschool.service;
 import id.edu.homeschool.model.AccountRole;
 import id.edu.homeschool.model.AccountStatus;
 import id.edu.homeschool.model.UserAccount;
-import id.edu.homeschool.repository.ApplicationRepositories;
-import java.nio.file.Files;
+import id.edu.homeschool.dao.ApplicationDaos;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -13,20 +12,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class AuthServiceTest {
     @TempDir Path temp;
-    private ApplicationRepositories repositories;
+    private ApplicationDaos daos;
     private SessionRegistry sessions;
     private AuthService auth;
 
     @BeforeEach void setUp() {
-        repositories = new ApplicationRepositories(temp);
-        sessions = new SessionRegistry(repositories.accounts());
-        auth = new AuthService(repositories.accounts(), sessions);
+        daos = new ApplicationDaos(temp);
+        sessions = new SessionRegistry(daos.accounts());
+        auth = new AuthService(daos.accounts(), sessions);
     }
 
     @Test void registrationHashesPasswordAndLoginCreatesRevocableSession() throws Exception {
         char[] input = "StudentPass2040".toCharArray();
         var registered = auth.registerStudent("Sample Learner", "Learner@Example.test", input, "SMA");
-        UserAccount stored = repositories.accounts().findById(registered.id()).orElseThrow();
+        UserAccount stored = daos.accounts().findById(registered.id()).orElseThrow();
         assertEquals(AccountRole.SISWA, stored.getRole());
         assertEquals("learner@example.test", stored.getEmail());
         assertNotEquals(new String(input), stored.getPasswordHash());
@@ -52,9 +51,9 @@ class AuthServiceTest {
         auth.registerTeacher("Sample Teacher", "teacher@example.test", "TeacherPass2040".toCharArray());
         assertThrows(SecurityException.class, () -> auth.login("missing@example.test", "OtherPass2040".toCharArray()));
         assertThrows(SecurityException.class, () -> auth.login("teacher@example.test", "OtherPass2040".toCharArray()));
-        UserAccount teacher = repositories.accounts().findAll().getFirst();
+        UserAccount teacher = daos.accounts().findAll().getFirst();
         teacher.setStatus(AccountStatus.DISABLED);
-        repositories.accounts().save(teacher);
+        daos.accounts().save(teacher);
         assertThrows(SecurityException.class, () -> auth.login("teacher@example.test", "TeacherPass2040".toCharArray()));
     }
 }

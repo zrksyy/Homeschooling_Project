@@ -3,7 +3,6 @@ package id.edu.homeschool.service;
 import id.edu.homeschool.model.AccountRole;
 import id.edu.homeschool.model.AccountStatus;
 import id.edu.homeschool.support.TestEnvironment;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +37,7 @@ class AuthFlowTest {
         TestEnvironment restarted = new TestEnvironment(temp);
         UserSession again = restarted.auth.login("siswa@uji.test", "SiswaPassword2040".toCharArray());
         assertEquals(registered.id(), again.accountId());
-        assertTrue(restarted.repositories.accounts().findById(registered.id()).isPresent());
+        assertTrue(restarted.daos.accounts().findById(registered.id()).isPresent());
     }
 
     @Test void duplicateEmailIsRejectedWithAReadableMessage() {
@@ -60,10 +59,10 @@ class AuthFlowTest {
 
     @Test void passwordIsStoredAsHashAndNeverInPlainText() throws Exception {
         environment.auth.registerTeacher("Pengajar", "guru@uji.test", "GuruPassword2040".toCharArray());
-        String stored = environment.repositories.accounts().findAll().getFirst().getPasswordHash();
+        String stored = environment.daos.accounts().findAll().getFirst().getPasswordHash();
         assertFalse(stored.contains("GuruPassword2040"));
         assertTrue(stored.startsWith("pbkdf2-sha256$"));
-        assertNotEquals("GuruPassword2040", environment.repositories.accounts().findAll().getFirst().getPasswordHash());
+        assertNotEquals("GuruPassword2040", environment.daos.accounts().findAll().getFirst().getPasswordHash());
     }
 
     @Test void profileCanBeUpdatedAndPasswordChanged() {
@@ -81,9 +80,9 @@ class AuthFlowTest {
 
     @Test void disabledAccountCannotSignIn() {
         environment.auth.registerTeacher("Pengajar", "guru@uji.test", "GuruPassword2040".toCharArray());
-        var account = environment.repositories.accounts().findAll().getFirst();
+        var account = environment.daos.accounts().findAll().getFirst();
         account.setStatus(AccountStatus.DISABLED);
-        environment.repositories.accounts().save(account);
+        environment.daos.accounts().save(account);
         assertThrows(SecurityException.class,
                 () -> environment.auth.login("guru@uji.test", "GuruPassword2040".toCharArray()));
     }

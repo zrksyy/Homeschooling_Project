@@ -93,7 +93,7 @@ class LearningWorkspaceFlowTest {
         assertTrue(environment.learning.delete(teacher.token(), student.accountId(),
                 LearningWorkspaceService.TYPE_TASK, task.getId()));
         assertTrue(environment.learning.tasks(teacher.token(), student.accountId()).isEmpty());
-        assertFalse(environment.repositories.learningAccessGrants().findAll().stream()
+        assertFalse(environment.daos.learningAccessGrants().findAll().stream()
                 .anyMatch(grant -> grant.getResourceId().equals(task.getId())));
     }
 
@@ -127,12 +127,12 @@ class LearningWorkspaceFlowTest {
                 new Evaluation(subject.getId(), LocalDate.now(), 75, 100, "Cukup"));
 
         TestEnvironment restarted = new TestEnvironment(temp);
-        assertEquals(1, restarted.repositories.tasks().findAll().size());
-        assertEquals(task.getId(), restarted.repositories.tasks().findAll().getFirst().getId());
-        assertEquals(evaluation.getId(), restarted.repositories.evaluations().findAll().getFirst().getId());
+        assertEquals(1, restarted.daos.tasks().findAll().size());
+        assertEquals(task.getId(), restarted.daos.tasks().findAll().getFirst().getId());
+        assertEquals(evaluation.getId(), restarted.daos.evaluations().findAll().getFirst().getId());
         // One grant per record: the subject from the setup plus the task and the evaluation.
-        assertEquals(3, restarted.repositories.learningAccessGrants().findAll().size());
-        assertTrue(restarted.repositories.learningAccessGrants().findAll().stream()
+        assertEquals(3, restarted.daos.learningAccessGrants().findAll().size());
+        assertTrue(restarted.daos.learningAccessGrants().findAll().stream()
                 .anyMatch(grant -> grant.getResourceId().equals(task.getId())
                         && grant.getStudentAccountId().equals(student.accountId())));
     }
@@ -158,7 +158,7 @@ class LearningWorkspaceFlowTest {
     }
 
     @Test void legacyRecordsWithoutGrantStayInvisible() {
-        environment.repositories.tasks().save(new LearningTask("Lama", "subjek-lama", LocalDate.now()));
+        environment.daos.tasks().save(new LearningTask("Lama", "subjek-lama", LocalDate.now()));
         assertTrue(environment.learning.tasks(student.token(), student.accountId()).isEmpty());
     }
 }

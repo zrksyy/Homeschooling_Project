@@ -1,6 +1,5 @@
 package id.edu.homeschool.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -39,7 +38,7 @@ public final class TeacherInvitation {
         if (value == null) throw new IllegalArgumentException("Status undangan wajib diisi.");
         status = value;
     }
-    @JsonIgnore public boolean isExpiredAt(Instant now) { return !now.isBefore(expiresAt); }
+    public boolean isExpiredAt(Instant now) { return !now.isBefore(expiresAt); }
     private static String required(String value) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException("Data undangan wajib diisi.");
         return value.trim();

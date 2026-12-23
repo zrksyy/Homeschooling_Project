@@ -6,67 +6,64 @@ import id.edu.homeschool.model.LearningMaterial;
 import id.edu.homeschool.model.LearningTask;
 import id.edu.homeschool.model.Pengajar;
 import id.edu.homeschool.model.Siswa;
-import id.edu.homeschool.model.StudentProfile;
 import id.edu.homeschool.model.StudySession;
 import id.edu.homeschool.model.Subject;
-import id.edu.homeschool.repository.ApplicationRepositories;
+import id.edu.homeschool.dao.ApplicationDaos;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
 
-/** Application logic shared by Swing pages; all persistent access goes through repositories. */
+/** Application logic shared by Swing pages; all persistent access goes through daos. */
 public final class LearningService {
-    private final ApplicationRepositories repositories;
+    private final ApplicationDaos daos;
 
-    public LearningService(ApplicationRepositories repositories) { this.repositories = Objects.requireNonNull(repositories); }
-    public ApplicationRepositories repositories() { return repositories; }
-    public List<StudentProfile> profiles() { return repositories.profiles().findAll(); }
-    public StudentProfile saveProfile(StudentProfile value) { return repositories.profiles().save(value); }
-    public List<Siswa> students() { return repositories.students().findAll(); }
-    public Siswa saveStudent(Siswa value) { return repositories.students().save(value); }
+    public LearningService(ApplicationDaos daos) { this.daos = Objects.requireNonNull(daos); }
+    public ApplicationDaos daos() { return daos; }
+    public List<Siswa> students() { return daos.students().findAll(); }
+    public Siswa saveStudent(Siswa value) { return daos.students().save(value); }
     public boolean deleteStudent(String id) {
         if (sessions().stream().anyMatch(session -> session.getStudentId().equals(id)))
             throw new IllegalStateException("Siswa masih terhubung dengan jadwal belajar.");
-        return repositories.students().deleteById(id);
+        return daos.students().deleteById(id);
     }
-    public List<Pengajar> teachers() { return repositories.teachers().findAll(); }
-    public Pengajar saveTeacher(Pengajar value) { return repositories.teachers().save(value); }
+    public List<Pengajar> teachers() { return daos.teachers().findAll(); }
+    public Pengajar saveTeacher(Pengajar value) { return daos.teachers().save(value); }
     public boolean deleteTeacher(String id) {
         if (sessions().stream().anyMatch(session -> session.getTeacherId().equals(id)))
             throw new IllegalStateException("Pengajar masih terhubung dengan jadwal belajar.");
-        return repositories.teachers().deleteById(id);
+        return daos.teachers().deleteById(id);
     }
-    public List<Subject> subjects() { return repositories.subjects().findAll(); }
-    public Subject saveSubject(Subject value) { return repositories.subjects().save(value); }
+    public List<Subject> subjects() { return daos.subjects().findAll(); }
+    public Subject saveSubject(Subject value) { return daos.subjects().save(value); }
     public boolean deleteSubject(String id) {
         boolean inUse = materials().stream().anyMatch(x -> x.getSubjectId().equals(id))
                 || sessions().stream().anyMatch(x -> x.getSubjectId().equals(id))
                 || tasks().stream().anyMatch(x -> x.getSubjectId().equals(id))
                 || evaluations().stream().anyMatch(x -> x.getSubjectId().equals(id));
         if (inUse) throw new IllegalStateException("Mata pelajaran masih digunakan oleh materi, jadwal, tugas, atau evaluasi.");
-        return repositories.subjects().deleteById(id);
+        return daos.subjects().deleteById(id);
     }
-    public List<LearningMaterial> materials() { return repositories.materials().findAll(); }
-    public LearningMaterial saveMaterial(LearningMaterial value) { requireSubject(value.getSubjectId()); return repositories.materials().save(value); }
-    public boolean deleteMaterial(String id) { return repositories.materials().deleteById(id); }
-    public List<StudySession> sessions() { return repositories.sessions().findAll(); }
+    public List<LearningMaterial> materials() { return daos.materials().findAll(); }
+    public LearningMaterial saveMaterial(LearningMaterial value) { requireSubject(value.getSubjectId()); return daos.materials().save(value); }
+    public boolean deleteMaterial(String id) { return daos.materials().deleteById(id); }
+    public List<StudySession> sessions() { return daos.sessions().findAll(); }
     public StudySession saveSession(StudySession value) {
         requireSubject(value.getSubjectId());
         requireStudent(value.getStudentId());
         requireTeacher(value.getTeacherId());
-        return repositories.sessions().save(value);
+        return daos.sessions().save(value);
     }
-    public boolean deleteSession(String id) { return repositories.sessions().deleteById(id); }
-    public List<LearningTask> tasks() { return repositories.tasks().findAll(); }
-    public LearningTask saveTask(LearningTask value) { requireSubject(value.getSubjectId()); return repositories.tasks().save(value); }
-    public boolean deleteTask(String id) { return repositories.tasks().deleteById(id); }
-    public List<LearningGoal> goals() { return repositories.goals().findAll(); }
-    public LearningGoal saveGoal(LearningGoal value) { return repositories.goals().save(value); }
-    public boolean deleteGoal(String id) { return repositories.goals().deleteById(id); }
-    public List<Evaluation> evaluations() { return repositories.evaluations().findAll(); }
-    public Evaluation saveEvaluation(Evaluation value) { requireSubject(value.getSubjectId()); return repositories.evaluations().save(value); }
-    public boolean deleteEvaluation(String id) { return repositories.evaluations().deleteById(id); }
+    public boolean deleteSession(String id) { return daos.sessions().deleteById(id); }
+    public List<LearningTask> tasks() { return daos.tasks().findAll(); }
+    public LearningTask saveTask(LearningTask value) { requireSubject(value.getSubjectId()); return daos.tasks().save(value); }
+    public boolean deleteTask(String id) { return daos.tasks().deleteById(id); }
+    public List<LearningGoal> goals() { return daos.goals().findAll(); }
+    public LearningGoal saveGoal(LearningGoal value) { return daos.goals().save(value); }
+    public boolean deleteGoal(String id) { return daos.goals().deleteById(id); }
+    public List<Evaluation> evaluations() { return daos.evaluations().findAll(); }
+    public Evaluation saveEvaluation(Evaluation value) { requireSubject(value.getSubjectId()); return daos.evaluations().save(value); }
+    public boolean deleteEvaluation(String id) { return daos.evaluations().deleteById(id); }
 
     public DashboardSummary dashboard() {
         LocalDate today = LocalDate.now();
@@ -94,13 +91,13 @@ public final class LearningService {
     }
 
     private void requireSubject(String id) {
-        if (repositories.subjects().findById(id).isEmpty()) throw new IllegalArgumentException("Mata pelajaran yang dipilih tidak ditemukan.");
+        if (daos.subjects().findById(id).isEmpty()) throw new IllegalArgumentException("Mata pelajaran yang dipilih tidak ditemukan.");
     }
     private void requireStudent(String id) {
-        if (repositories.students().findById(id).isEmpty()) throw new IllegalArgumentException("Siswa yang dipilih tidak ditemukan.");
+        if (daos.students().findById(id).isEmpty()) throw new IllegalArgumentException("Siswa yang dipilih tidak ditemukan.");
     }
     private void requireTeacher(String id) {
-        if (repositories.teachers().findById(id).isEmpty()) throw new IllegalArgumentException("Pengajar yang dipilih tidak ditemukan.");
+        if (daos.teachers().findById(id).isEmpty()) throw new IllegalArgumentException("Pengajar yang dipilih tidak ditemukan.");
     }
     private static boolean inRange(LocalDate value, LocalDate from, LocalDate to) {
         return value != null && (from == null || !value.isBefore(from)) && (to == null || !value.isAfter(to));

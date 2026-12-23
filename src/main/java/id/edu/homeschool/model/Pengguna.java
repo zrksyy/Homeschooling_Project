@@ -1,6 +1,5 @@
 package id.edu.homeschool.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.UUID;
 
 /** Shared identity and contact data for the people using the learning system. */
@@ -28,7 +27,6 @@ public abstract class Pengguna {
     }
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone == null ? "" : phone.trim(); }
-    @JsonIgnore
     public abstract String getRoleLabel();
 
     protected static String required(String value, String label) {
