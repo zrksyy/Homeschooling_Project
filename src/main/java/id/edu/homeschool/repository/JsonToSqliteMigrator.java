@@ -28,6 +28,8 @@ public final class JsonToSqliteMigrator {
         this.dataDirectory = dataDirectory.toAbsolutePath().normalize();
     }
 
+    // StudentProfile is deprecated but profile.json migration must keep reading it.
+    @SuppressWarnings("deprecation")
     public synchronized void migrate(ApplicationRepositories repositories) {
         if (database.migrationComplete(MIGRATION_NAME)) return;
         boolean hasJson = false;

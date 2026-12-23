@@ -47,7 +47,7 @@ public final class EvaluationPage extends LearningTablePage<Evaluation> {
 
     @Override public void refresh() {
         super.refresh();
-        if (trendChart != null) trendChart.refresh();
+        if (trendChart != null) trendChart.refresh(loadedItems());
     }
 
     @Override protected void contributeActions(DataTable<Evaluation> table) {
@@ -106,14 +106,11 @@ public final class EvaluationPage extends LearningTablePage<Evaluation> {
         double score = parseDecimal(FormDialog.text(values, "score"), "Nilai");
         double maximum = parseDecimal(FormDialog.text(values, "maximum"), "Nilai maksimum");
         String notes = FormDialog.text(values, "notes");
-        Evaluation record = existing == null
-                ? new Evaluation(subject.getId(), date, score, maximum, notes) : existing;
-        if (existing != null) {
-            record.setSubjectId(subject.getId());
-            record.setDate(date);
-            record.setScores(score, maximum);
-            record.setNotes(notes);
-        }
+        if (subject == null) throw new IllegalArgumentException("Mata pelajaran wajib dipilih.");
+        // The constructor validates score/maximum together; the table object is never mutated
+        // before the save succeeds.
+        Evaluation record = new Evaluation(subject.getId(), date, score, maximum, notes);
+        if (existing != null) record.setId(existing.getId());
         workspace.learning().saveEvaluation(workspace.session().token(), workspace.studentId(), record);
     }
 }

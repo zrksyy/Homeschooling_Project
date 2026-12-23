@@ -33,12 +33,22 @@ public final class DateRange {
 
     /** The inclusive start instant of {@code from}, or null when there is no lower limit. */
     public static Instant start(LocalDate from) {
-        return from == null ? null : from.atStartOfDay(ZoneId.systemDefault()).toInstant();
+        if (from == null) return null;
+        try {
+            return from.atStartOfDay(ZoneId.systemDefault()).toInstant();
+        } catch (java.time.DateTimeException | ArithmeticException exception) {
+            throw new IllegalArgumentException("Tanggal awal di luar rentang yang dapat diproses.");
+        }
     }
 
-    /** The first instant after {@code to}, or null when there is no upper limit. */
+    /**
+     * The first instant after {@code to}, or null when there is no upper limit. The largest
+     * representable day has no next day, so it is treated as unbounded instead of letting a
+     * {@code DateTimeException} escape to the caller (for example the event thread).
+     */
     public static Instant endExclusive(LocalDate to) {
-        return to == null ? null : to.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant();
+        if (to == null || to.equals(LocalDate.MAX)) return null;
+        return to.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant();
     }
 
     /** A readable description for the export header, such as "19-12-2026 s.d. 20-12-2026". */

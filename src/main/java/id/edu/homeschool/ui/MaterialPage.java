@@ -100,17 +100,9 @@ public final class MaterialPage extends LearningTablePage<LearningMaterial> {
         String notes = FormDialog.text(values, "notes");
         String objectives = FormDialog.text(values, "objectives");
         String content = FormDialog.text(values, "content");
-        LearningMaterial record = existing == null
-                ? new LearningMaterial(subject.getId(), title, type, location, notes, objectives, content) : existing;
-        if (existing != null) {
-            record.setSubjectId(subject.getId());
-            record.setTitle(title);
-            record.setType(type);
-            record.setLocation(location);
-            record.setNotes(notes);
-            record.setObjectives(objectives);
-            record.setContent(content);
-        }
+        if (subject == null) throw new IllegalArgumentException("Mata pelajaran wajib dipilih.");
+        LearningMaterial record = new LearningMaterial(subject.getId(), title, type, location, notes, objectives, content);
+        if (existing != null) record.setId(existing.getId());
         workspace.learning().saveMaterial(workspace.session().token(), workspace.studentId(), record);
     }
 }

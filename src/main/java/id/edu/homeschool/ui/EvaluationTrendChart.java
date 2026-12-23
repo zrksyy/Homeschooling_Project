@@ -58,14 +58,14 @@ final class EvaluationTrendChart extends JPanel {
         titles.setOpaque(false);
         JLabel title = Ui.label("Perkembangan nilai");
         title.setFont(Theme.FONT_14_SEMIBOLD);
-        JLabel subtitle = Ui.subtle("Nilai (%) per tanggal.");
+        JLabel subtitle = Ui.muted("Nilai (%) menurut tanggal evaluasi.");
         subtitle.setFont(Theme.FONT_11);
         titles.add(title);
         titles.add(subtitle);
 
         subjectFilter.setPreferredSize(new Dimension(190, Theme.CONTROL_HEIGHT));
         subjectFilter.addActionListener(event -> {
-            if (!updatingFilters) refresh();
+            if (!updatingFilters) refresh(lastEvaluations);
         });
         periodFilter.setPreferredSize(new Dimension(135, Theme.CONTROL_HEIGHT));
         periodFilter.addItem(new PeriodOption("Semua waktu", 0));
@@ -73,7 +73,7 @@ final class EvaluationTrendChart extends JPanel {
         periodFilter.addItem(new PeriodOption("90 hari", 90));
         periodFilter.addItem(new PeriodOption("1 tahun", 365));
         periodFilter.addActionListener(event -> {
-            if (!updatingFilters) refresh();
+            if (!updatingFilters) refresh(lastEvaluations);
         });
 
         JPanel filters = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, Theme.SPACE_2, 0));
@@ -96,7 +96,15 @@ final class EvaluationTrendChart extends JPanel {
         refresh();
     }
 
+    private List<Evaluation> lastEvaluations;
+
     void refresh() {
+        refresh(null);
+    }
+
+    /** Reuses {@code loaded} (the evaluation table's rows) instead of querying again. */
+    void refresh(List<Evaluation> loaded) {
+        if (loaded != null) lastEvaluations = loaded;
         if (!workspace.hasScope()) {
             visibleEvaluations = List.of();
             showEmpty("Belum ada siswa terpilih",
@@ -106,10 +114,15 @@ final class EvaluationTrendChart extends JPanel {
         }
 
         try {
-            List<Subject> subjects = workspace.learning().subjects(
-                    workspace.session().token(), workspace.studentId());
-            List<Evaluation> evaluations = workspace.learning().evaluations(
-                    workspace.session().token(), workspace.studentId());
+            List<Subject> subjects = workspace.subjectNames().entrySet().stream()
+                    .map(entry -> {
+                        Subject subject = new Subject(entry.getValue(), "");
+                        subject.setId(entry.getKey());
+                        return subject;
+                    }).toList();
+            List<Evaluation> evaluations = loaded != null ? loaded
+                    : workspace.learning().evaluations(workspace.session().token(), workspace.studentId());
+            lastEvaluations = evaluations;
             reloadSubjectFilter(subjects);
 
             SubjectOption selectedSubject = (SubjectOption) subjectFilter.getSelectedItem();
@@ -234,7 +247,7 @@ final class EvaluationTrendChart extends JPanel {
     private static final class TrendPlot extends JComponent {
         private static final int LEFT = 48;
         private static final int RIGHT = 18;
-        private static final int TOP = 18;
+        private static final int TOP = 28;
         private static final int BOTTOM = 34;
         private List<Evaluation> evaluations = List.of();
         private List<java.awt.Point> markerLocations = List.of();
@@ -247,6 +260,7 @@ final class EvaluationTrendChart extends JPanel {
 
         void setEvaluations(List<Evaluation> values) {
             evaluations = List.copyOf(values);
+            markerLocations = List.of();
             repaint();
         }
 
@@ -259,7 +273,7 @@ final class EvaluationTrendChart extends JPanel {
         public String getToolTipText(MouseEvent event) {
             for (int index = 0; index < markerLocations.size(); index++) {
                 java.awt.Point point = markerLocations.get(index);
-                if (point.distance(event.getPoint()) <= 12) {
+                if (point.distance(event.getPoint()) <= 12 && index < evaluations.size()) {
                     Evaluation evaluation = evaluations.get(index);
                     return "<html><b>" + evaluation.getDate().format(DATE_TOOLTIP) + "</b><br>"
                             + String.format(Locale.ROOT, "Nilai: %.1f / %.1f (%.1f%%)",
@@ -297,9 +311,24 @@ final class EvaluationTrendChart extends JPanel {
 
             if (!evaluations.isEmpty()) {
                 List<java.awt.Point> points = new ArrayList<>();
+                // X is scaled by date, not by index: a long gap looks long, and evaluations
+                // on the same day cluster together (with a small offset so markers stay apart).
+                long firstDay = evaluations.getFirst().getDate().toEpochDay();
+                long lastDay = evaluations.getLast().getDate().toEpochDay();
+                java.util.Map<Long, Integer> sameDaySeen = new java.util.HashMap<>();
+                java.util.Map<Long, Integer> sameDayTotal = new java.util.HashMap<>();
+                for (Evaluation evaluation : evaluations) {
+                    sameDayTotal.merge(evaluation.getDate().toEpochDay(), 1, Integer::sum);
+                }
                 for (int index = 0; index < evaluations.size(); index++) {
-                    int x = evaluations.size() == 1 ? LEFT + chartWidth / 2
-                            : LEFT + (int) Math.round(chartWidth * index / (double) (evaluations.size() - 1));
+                    long day = evaluations.get(index).getDate().toEpochDay();
+                    int occurrence = sameDaySeen.merge(day, 1, Integer::sum) - 1;
+                    int clusterOffset = (int) Math.round(
+                            (occurrence - (sameDayTotal.get(day) - 1) / 2.0) * 12);
+                    int x = lastDay == firstDay ? LEFT + chartWidth / 2 + clusterOffset
+                            : LEFT + (int) Math.round(chartWidth * (day - firstDay) / (double) (lastDay - firstDay))
+                                    + clusterOffset;
+                    x = Math.max(LEFT, Math.min(width - RIGHT, x));
                     double percentage = evaluations.get(index).getPercentage();
                     int y = TOP + (int) Math.round(chartHeight * (100 - percentage) / 100.0);
                     points.add(new java.awt.Point(x, y));

@@ -74,29 +74,68 @@ public final class SqliteRepository<T> implements Repository<T> {
 
     @Override
     public synchronized T save(T entity) {
+        try (Connection connection = database.getConnection()) {
+            return saveOn(connection, entity);
+        } catch (SQLException exception) {
+            throw new RepositoryException("Data tidak dapat disimpan ke tabel SQLite " + table + ".", exception);
+        }
+    }
+
+    /** Saves on a caller-owned connection so several tables can share one transaction. */
+    public T saveOn(Connection connection, T entity) throws SQLException {
         Objects.requireNonNull(entity, "Data tidak boleh kosong.");
-        String id = Objects.requireNonNull(idReader.apply(entity), "ID data tidak boleh kosong.");
+        Objects.requireNonNull(idReader.apply(entity), "ID data tidak boleh kosong.");
         String sql = "INSERT INTO " + table + " (" + insertColumns + ") VALUES (" + insertPlaceholders + ") "
                 + "ON CONFLICT(id) DO UPDATE SET " + updateColumns;
-        try (Connection connection = database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             binder.bind(statement, entity);
             statement.executeUpdate();
             return entity;
-        } catch (SQLException | RuntimeException exception) {
+        } catch (RuntimeException exception) {
             throw new RepositoryException("Data tidak dapat disimpan ke tabel SQLite " + table + ".", exception);
+        }
+    }
+
+    /**
+     * Only the records granted to one student (and, for a teacher, granted by that teacher),
+     * resolved by an INNER JOIN in SQLite instead of loading every student's rows into memory
+     * and filtering in Java. A corrupt row of another student can no longer break this list.
+     */
+    public synchronized List<T> findGranted(String resourceType, String studentAccountId, String teacherAccountId) {
+        String sql = "SELECT t.* FROM " + table + " t"
+                + " INNER JOIN learning_access_grants g ON g.resource_type = ? AND g.resource_id = t.id"
+                + " AND g.student_account_id = ?"
+                + (teacherAccountId == null ? "" : " AND g.teacher_account_id = ?");
+        try (Connection connection = database.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, resourceType);
+            statement.setString(2, studentAccountId);
+            if (teacherAccountId != null) statement.setString(3, teacherAccountId);
+            try (ResultSet result = statement.executeQuery()) {
+                List<T> values = new ArrayList<>();
+                while (result.next()) values.add(mapper.map(result));
+                return values;
+            }
+        } catch (SQLException | RuntimeException exception) {
+            throw new RepositoryException("Data tidak dapat dibaca dari tabel SQLite " + table + ".", exception);
         }
     }
 
     @Override
     public synchronized boolean deleteById(String id) {
-        String sql = "DELETE FROM " + table + " WHERE id = ?";
-        try (Connection connection = database.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, id);
-            return statement.executeUpdate() > 0;
+        try (Connection connection = database.getConnection()) {
+            return deleteOn(connection, id);
         } catch (SQLException exception) {
             throw new RepositoryException("Data tidak dapat dihapus dari tabel SQLite " + table + ".", exception);
+        }
+    }
+
+    /** Deletes on a caller-owned connection so several tables can share one transaction. */
+    public boolean deleteOn(Connection connection, String id) throws SQLException {
+        String sql = "DELETE FROM " + table + " WHERE id = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, id);
+            return statement.executeUpdate() > 0;
         }
     }
 

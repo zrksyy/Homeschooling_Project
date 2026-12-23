@@ -50,7 +50,12 @@ public final class TaskPage extends LearningTablePage<LearningTask> {
 
     @Override public void refresh() {
         super.refresh();
-        if (statusSummary != null) statusSummary.refresh();
+        // The summary counts the rows the table just loaded instead of querying them again.
+        // With an active server search those rows are only the matches, while the summary
+        // must keep counting every task, so it loads its own list in that case.
+        if (statusSummary != null) {
+            statusSummary.refresh(table.searchText().isBlank() ? loadedItems() : null);
+        }
     }
 
     @Override protected void contributeActions(DataTable<LearningTask> table) {
@@ -124,13 +129,11 @@ public final class TaskPage extends LearningTablePage<LearningTask> {
         String title = FormDialog.text(values, "title");
         LocalDate due = parseDate(FormDialog.text(values, "due"), "Tenggat");
         String instructions = FormDialog.text(values, "instructions");
-        LearningTask record = existing == null
-                ? new LearningTask(title, subject.getId(), due, instructions) : existing;
+        if (subject == null) throw new IllegalArgumentException("Mata pelajaran wajib dipilih.");
+        LearningTask record = new LearningTask(title, subject.getId(), due, instructions);
         if (existing != null) {
-            record.setTitle(title);
-            record.setSubjectId(subject.getId());
-            record.setDueDate(due);
-            record.setInstructions(instructions);
+            record.setId(existing.getId());
+            record.setCompleted(existing.isCompleted());
         }
         workspace.learning().saveTask(workspace.session().token(), workspace.studentId(), record);
     }

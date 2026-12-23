@@ -43,7 +43,7 @@ public final class DataTable<T> extends JPanel {
     private final JLabel hint = Ui.subtle("");
     private final Supplier<List<T>> loader;
     private final Function<T, Object[]> mapper;
-    private final Map<String, Filter> filterMap = new LinkedHashMap<>();
+    private final Map<String, Filter<T>> filterMap = new LinkedHashMap<>();
     private Function<String, List<T>> serverSearch;
     private List<T> items = List.of();
     private List<T> visible = List.of();
@@ -52,14 +52,15 @@ public final class DataTable<T> extends JPanel {
     private String emptyDescription = "Gunakan tombol tambah untuk membuat data pertama.";
 
     /** One optional column filter rendered as a dropdown next to the search field. */
-    private static final class Filter {
+    private static final class Filter<T> {
         private final String caption;
         private final java.util.function.Supplier<List<String>> optionsSupplier;
-        private final Function<Object, String> extractor;
+        private final Function<T, String> extractor;
         private final JComboBox<String> combo = Ui.combo();
+        private boolean reloading;
 
         Filter(String caption, java.util.function.Supplier<List<String>> optionsSupplier,
-                Function<Object, String> extractor) {
+                Function<T, String> extractor) {
             this.caption = caption;
             this.optionsSupplier = optionsSupplier;
             this.extractor = extractor;
@@ -69,6 +70,17 @@ public final class DataTable<T> extends JPanel {
 
         /** Rebuilds the option list while keeping the current selection when it still exists. */
         void reload() {
+            // Rebuilding the combo fires action events; the guard keeps the table from
+            // re-filtering once per removed/added item while a refresh is already running.
+            reloading = true;
+            try {
+                reloadItems();
+            } finally {
+                reloading = false;
+            }
+        }
+
+        private void reloadItems() {
             Object previous = combo.getSelectedItem();
             combo.removeAllItems();
             combo.addItem("Semua " + caption.toLowerCase(Locale.ROOT));
@@ -161,10 +173,12 @@ public final class DataTable<T> extends JPanel {
      */
     public DataTable<T> addFilter(String caption, java.util.function.Supplier<List<String>> options,
             Function<T, String> extractor) {
-        Filter filter = new Filter(caption, options, item -> extractor.apply((T) item));
+        Filter<T> filter = new Filter<>(caption, options, extractor);
         filterMap.put(caption, filter);
         filters.add(filter.combo);
-        filter.combo.addActionListener(event -> applyFilter());
+        filter.combo.addActionListener(event -> {
+            if (!filter.reloading) applyFilter();
+        });
         return this;
     }
 
@@ -200,6 +214,10 @@ public final class DataTable<T> extends JPanel {
 
     public void search(String term) {
         search.setText(term == null ? "" : term);
+        // Programmatic search applies at once; only typed input is debounced.
+        searchDebounce.stop();
+        if (serverSearch != null) refresh();
+        else applyFilter();
     }
 
     /**
@@ -215,10 +233,16 @@ public final class DataTable<T> extends JPanel {
         return this;
     }
 
-    /** Runs an immediate server query after a keystroke, or the old in-memory filter. */
+    private final javax.swing.Timer searchDebounce = new javax.swing.Timer(200, event -> refresh());
+
+    /** Runs a debounced server query after typing pauses, or the old in-memory filter. */
     private void searchChanged() {
-        if (serverSearch != null) refresh();
-        else applyFilter();
+        if (serverSearch != null) {
+            searchDebounce.setRepeats(false);
+            searchDebounce.restart();
+        } else {
+            applyFilter();
+        }
     }
 
     /**
@@ -236,7 +260,7 @@ public final class DataTable<T> extends JPanel {
             loadError = exception.getMessage() == null
                     ? "Periksa penyimpanan atau file JSON." : exception.getMessage();
         }
-        for (Filter filter : filterMap.values()) filter.reload();
+        for (Filter<T> filter : filterMap.values()) filter.reload();
         applyFilter();
     }
 
@@ -245,14 +269,14 @@ public final class DataTable<T> extends JPanel {
         // A server query already applied LIKE in SQLite, so only the column filters remain here.
         String term = serverSearch == null ? rawTerm.toLowerCase(Locale.ROOT) : "";
         Map<String, String> activeFilters = new LinkedHashMap<>();
-        for (Filter filter : filterMap.values()) {
+        for (Filter<T> filter : filterMap.values()) {
             Object selected = filter.combo.getSelectedItem();
             if (selected == null) continue;
             String value = selected.toString();
             if (!value.equals(filter.prefix())) activeFilters.put(filter.caption, value);
         }
         visible = new ArrayList<>();
-        model.setRowCount(0);
+        List<Object[]> rows = new ArrayList<>();
         for (T item : items) {
             Object[] values;
             try {
@@ -264,14 +288,17 @@ public final class DataTable<T> extends JPanel {
             if (!term.isEmpty() && !matches(values, term)) continue;
             if (!passesFilters(item, activeFilters)) continue;
             visible.add(item);
-            model.addRow(values);
+            rows.add(values);
         }
+        // One model change instead of one event (and sorter pass) per row.
+        model.setRowCount(0);
+        for (Object[] row : rows) model.addRow(row);
         updateEmptyState(rawTerm);
     }
 
     private boolean passesFilters(T item, Map<String, String> activeFilters) {
         for (Map.Entry<String, String> entry : activeFilters.entrySet()) {
-            Filter filter = filterMap.get(entry.getKey());
+            Filter<T> filter = filterMap.get(entry.getKey());
             if (filter == null) continue;
             String value = filter.extractor.apply(item);
             if (!entry.getValue().equals(value == null ? "" : value)) return false;

@@ -21,7 +21,10 @@ public final class LearningService {
 
     public LearningService(ApplicationRepositories repositories) { this.repositories = Objects.requireNonNull(repositories); }
     public ApplicationRepositories repositories() { return repositories; }
+    // Legacy profile access for pre-account data; new code uses UserAccount instead.
+    @SuppressWarnings("deprecation")
     public List<StudentProfile> profiles() { return repositories.profiles().findAll(); }
+    @SuppressWarnings("deprecation")
     public StudentProfile saveProfile(StudentProfile value) { return repositories.profiles().save(value); }
     public List<Siswa> students() { return repositories.students().findAll(); }
     public Siswa saveStudent(Siswa value) { return repositories.students().save(value); }

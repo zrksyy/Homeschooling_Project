@@ -66,7 +66,7 @@ public final class TaskHistoryPage extends JPanel implements AppShell.Refreshabl
     private final JButton exportCsv = Ui.button("Ekspor CSV", Ui.Variant.SECONDARY);
     private final JButton exportPdf = Ui.button("Ekspor PDF", Ui.Variant.SECONDARY);
     private final StatCard totalCard = new StatCard("Total riwayat", "—");
-    private final StatCard doneCard = new StatCard("Tugas selesai saat ini", "—");
+    private final StatCard doneCard = new StatCard("Selisih selesai (filter aktif)", "—");
     private final StatCard cancelledCard = new StatCard("Penyelesaian dibatalkan", "—");
 
     public TaskHistoryPage(Workspace workspace) {
@@ -154,10 +154,14 @@ public final class TaskHistoryPage extends JPanel implements AppShell.Refreshabl
         if (field instanceof id.edu.homeschool.ui.design.ModernTextField modern) {
             modern.setPlaceholder("YYYY-MM-DD");
         }
+        // Debounced: typing a date fires one event per character, and each refresh runs two
+        // SQLite queries (list + COUNT/SUM). Wait until typing pauses before querying.
+        javax.swing.Timer debounce = new javax.swing.Timer(200, event -> table.refresh());
+        debounce.setRepeats(false);
         field.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent event) { table.refresh(); }
-            @Override public void removeUpdate(DocumentEvent event) { table.refresh(); }
-            @Override public void changedUpdate(DocumentEvent event) { table.refresh(); }
+            @Override public void insertUpdate(DocumentEvent event) { debounce.restart(); }
+            @Override public void removeUpdate(DocumentEvent event) { debounce.restart(); }
+            @Override public void changedUpdate(DocumentEvent event) { debounce.restart(); }
         });
     }
 

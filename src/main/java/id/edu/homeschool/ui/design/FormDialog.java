@@ -168,6 +168,11 @@ public final class FormDialog {
             } catch (RuntimeException exception) {
                 notice.show(exception.getMessage() == null ? "Data tidak dapat disimpan." : exception.getMessage(),
                         new Theme.StatusStyle(Theme.DANGER, Theme.DANGER_SOFT));
+            } finally {
+                // Secrets only live for the duration of the submit; wipe the collected copies.
+                values.values().forEach(value -> {
+                    if (value instanceof char[] secret) java.util.Arrays.fill(secret, '\0');
+                });
             }
         };
 
@@ -212,14 +217,21 @@ public final class FormDialog {
         return column;
     }
 
-    private static Map<String, Object> collect(List<Field> fields) {
+    /**
+     * Reads every editor into the value map. Package private so the interface tests can prove a
+     * password field is collected as a {@code char[]} and never as a trimmed {@link String}:
+     * {@link JPasswordField} extends {@link JTextField}, so the password branch must be tested
+     * first or the secret would be read (and trimmed) as plain text and then discarded by
+     * {@link #password(Map, String)}, which made every change-password submit fail as empty.
+     */
+    static Map<String, Object> collect(List<Field> fields) {
         Map<String, Object> values = new LinkedHashMap<>();
         for (Field field : fields) {
             Object value;
-            if (field.editor() instanceof JTextField text) {
-                value = text.getText().trim();
-            } else if (field.editor() instanceof JPasswordField password) {
+            if (field.editor() instanceof JPasswordField password) {
                 value = password.getPassword();
+            } else if (field.editor() instanceof JTextField text) {
+                value = text.getText().trim();
             } else if (field.editor() instanceof JTextArea area) {
                 value = area.getText().trim();
             } else if (field.editor() instanceof JComboBox<?> combo) {

@@ -41,7 +41,7 @@ public final class SchedulePage extends LearningTablePage<StudySession> {
 
     @Override public void refresh() {
         super.refresh();
-        if (durationChart != null) durationChart.refresh();
+        if (durationChart != null) durationChart.refresh(loadedItems());
     }
 
     /** The Indonesian name of the weekday, for example "Rabu". */
@@ -75,14 +75,12 @@ public final class SchedulePage extends LearningTablePage<StudySession> {
         LocalTime time = parseTime(FormDialog.text(values, "time"), "Waktu mulai");
         int duration = parseInteger(FormDialog.text(values, "duration"), "Durasi");
         String notes = FormDialog.text(values, "notes");
-        StudySession record = existing == null
-                ? new StudySession(subject.getId(), date, time, duration, notes) : existing;
+        if (subject == null) throw new IllegalArgumentException("Mata pelajaran wajib dipilih.");
+        StudySession record = new StudySession(subject.getId(), date, time, duration, notes);
         if (existing != null) {
-            record.setSubjectId(subject.getId());
-            record.setDate(date);
-            record.setStartTime(time);
-            record.setDurationMinutes(duration);
-            record.setNotes(notes);
+            record.setId(existing.getId());
+            if (existing.getStudentId() != null) record.setStudentId(existing.getStudentId());
+            if (existing.getTeacherId() != null) record.setTeacherId(existing.getTeacherId());
         }
         workspace.learning().saveSession(workspace.session().token(), workspace.studentId(), record);
     }

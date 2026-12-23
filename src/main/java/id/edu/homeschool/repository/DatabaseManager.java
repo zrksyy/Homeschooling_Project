@@ -60,6 +60,46 @@ public final class DatabaseManager implements AutoCloseable {
         }
     }
 
+    /** Work that runs on one connection inside a single transaction. */
+    @FunctionalInterface
+    public interface SqlWork<T> {
+        T run(Connection connection) throws SQLException;
+    }
+
+    /**
+     * Runs {@code work} in one SQLite transaction: commit on success, rollback on any failure,
+     * so multi-table writes (a learning record plus its access grant) can never half-apply and
+     * leave an orphan record that later saves reject forever.
+     */
+    public <T> T inTransaction(SqlWork<T> work) {
+        Connection connection = getConnection();
+        try {
+            connection.setAutoCommit(false);
+            T result = work.run(connection);
+            connection.commit();
+            return result;
+        } catch (SQLException | RuntimeException exception) {
+            try {
+                connection.rollback();
+            } catch (SQLException rollbackFailure) {
+                exception.addSuppressed(rollbackFailure);
+            }
+            if (exception instanceof RuntimeException runtime) throw runtime;
+            throw new RepositoryException("Perubahan tidak dapat disimpan; transaksi dibatalkan.", exception);
+        } finally {
+            try {
+                connection.setAutoCommit(true);
+            } catch (SQLException ignored) {
+                // The connection is closed right after, so there is nothing to repair.
+            }
+            try {
+                connection.close();
+            } catch (SQLException ignored) {
+                // A short lived connection that is already gone needs no further action.
+            }
+        }
+    }
+
     public boolean migrationComplete(String name) {
         try (Connection connection = getConnection();
              java.sql.PreparedStatement statement = connection.prepareStatement(

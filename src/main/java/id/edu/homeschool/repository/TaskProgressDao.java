@@ -216,13 +216,14 @@ public final class TaskProgressDao {
                 }
             }
 
+            // Conditional update first: it takes the write lock and only succeeds while the
+            // task is still completed, so two concurrent voids cannot both pass the checks
+            // above and insert two cancellation rows.
             try (PreparedStatement statement = connection.prepareStatement(
-                    "SELECT completed FROM tasks WHERE id = ?")) {
+                    "UPDATE tasks SET completed = 0 WHERE id = ? AND completed = 1")) {
                 statement.setString(1, taskId);
-                try (ResultSet result = statement.executeQuery()) {
-                    if (!result.next() || result.getInt(1) != 1) {
-                        throw new IllegalArgumentException("Tugas ini sudah tidak dalam status selesai.");
-                    }
+                if (statement.executeUpdate() != 1) {
+                    throw new IllegalArgumentException("Tugas ini sudah tidak dalam status selesai.");
                 }
             }
 
@@ -240,12 +241,6 @@ public final class TaskProgressDao {
                 statement.executeUpdate();
             }
 
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "UPDATE tasks SET completed = 0 WHERE id = ?")) {
-                statement.setString(1, taskId);
-                if (statement.executeUpdate() != 1) throw new SQLException("Tugas " + taskId + " tidak ditemukan.");
-            }
-
             connection.commit();
             return entry;
         } catch (IllegalArgumentException exception) {
@@ -260,8 +255,13 @@ public final class TaskProgressDao {
     }
 
     /**
-     * Inserts a history row and updates the completion flag of the related task atomically.
-     * A missing task makes the update affect zero rows, which rolls back the inserted history.
+     * Updates the completion flag and inserts the matching history row atomically.
+     *
+     * <p>The update is conditional on the flag actually changing ({@code completed <> ?}).
+     * Repeating the same state (double click, stale page, retry) is a no-op that returns
+     * {@code null} and writes no duplicate history, which keeps the COUNT/SUM summary honest.
+     * The UI toggle always asks for the opposite state, so normal use is unaffected. A missing
+     * task is still an error.</p>
      */
     public TaskProgressEntry recordCompletion(String taskId, String studentAccountId,
             boolean completed, String note) {
@@ -273,6 +273,28 @@ public final class TaskProgressDao {
             connection = database.getConnection();
             connection.setAutoCommit(false);
 
+            int changed;
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "UPDATE tasks SET completed = ? WHERE id = ? AND completed <> ?")) {
+                statement.setInt(1, completed ? 1 : 0);
+                statement.setString(2, entry.getTaskId());
+                statement.setInt(3, completed ? 1 : 0);
+                changed = statement.executeUpdate();
+            }
+            if (changed == 0) {
+                boolean exists;
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "SELECT 1 FROM tasks WHERE id = ?")) {
+                    statement.setString(1, entry.getTaskId());
+                    try (ResultSet result = statement.executeQuery()) {
+                        exists = result.next();
+                    }
+                }
+                if (!exists) throw new SQLException("Tugas " + entry.getTaskId() + " tidak ditemukan.");
+                connection.commit();
+                return null;
+            }
+
             String insert = "INSERT INTO task_progress_history"
                     + "(id,task_id,student_account_id,action,note,recorded_at) VALUES(?,?,?,?,?,?)";
             try (PreparedStatement statement = connection.prepareStatement(insert)) {
@@ -283,15 +305,6 @@ public final class TaskProgressDao {
                 statement.setString(5, entry.getNote());
                 statement.setString(6, entry.getRecordedAt().toString());
                 statement.executeUpdate();
-            }
-
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "UPDATE tasks SET completed = ? WHERE id = ?")) {
-                statement.setInt(1, completed ? 1 : 0);
-                statement.setString(2, entry.getTaskId());
-                if (statement.executeUpdate() != 1) {
-                    throw new SQLException("Tugas " + entry.getTaskId() + " tidak ditemukan.");
-                }
             }
 
             connection.commit();

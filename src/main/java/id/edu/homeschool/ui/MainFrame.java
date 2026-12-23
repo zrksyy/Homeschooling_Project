@@ -28,6 +28,8 @@ public final class MainFrame extends JFrame {
     private final CardLayout layout = new CardLayout();
     private final GlassCanvas root = new GlassCanvas();
     private UserSession session;
+    private AppShell shell;
+    private Workspace workspace;
 
     public MainFrame(AuthService auth, ConnectionService connections, LearningWorkspaceService learning) {
         this(auth, connections, learning, null, null);
@@ -65,7 +67,12 @@ public final class MainFrame extends JFrame {
         LookAndFeel.apply();
         root.invalidateCache();
         if (session != null) {
+            // Keep the user where they were: same page, same selected student.
+            String page = shell == null ? null : shell.currentPage();
+            String studentId = workspace == null ? null : workspace.studentId();
             showApplication(session);
+            if (studentId != null && workspace != null) workspace.setStudentId(studentId);
+            if (page != null && shell != null) shell.showPage(page);
         } else {
             showAuth();
         }
@@ -82,8 +89,9 @@ public final class MainFrame extends JFrame {
     private void showApplication(UserSession authenticated) {
         session = authenticated;
         root.removeAll();
-        root.add(new AppShell(new Workspace(auth, connections, learning, legacy, demo, authenticated),
-                this::signOut), "app");
+        workspace = new Workspace(auth, connections, learning, legacy, demo, authenticated);
+        shell = new AppShell(workspace, this::signOut);
+        root.add(shell, "app");
         layout.show(root, "app");
         root.revalidate();
         root.repaint();
@@ -92,6 +100,8 @@ public final class MainFrame extends JFrame {
     private void signOut() {
         if (session != null) auth.logout(session.token());
         session = null;
+        shell = null;
+        workspace = null;
         showAuth();
     }
 }

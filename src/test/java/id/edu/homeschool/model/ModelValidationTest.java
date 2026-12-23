@@ -6,6 +6,8 @@ import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
 
 class ModelValidationTest {
+    // StudentProfile is the deprecated legacy model; its validation is still covered here.
+    @SuppressWarnings("deprecation")
     @Test void requiresValidProfileAndSessionFields() {
         assertThrows(IllegalArgumentException.class, () -> new StudentProfile(" ", LocalDate.now().minusYears(10), "SMP", "Visual"));
         assertThrows(IllegalArgumentException.class, () -> new StudySession("math", LocalDate.now(), null, 30, ""));

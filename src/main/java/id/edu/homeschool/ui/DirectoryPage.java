@@ -101,8 +101,10 @@ public final class DirectoryPage extends JPanel implements AppShell.Refreshable 
     }
 
     private List<String> levels() {
+        // From the rows the table already loaded; calling load() here repeated the whole
+        // per-student progress computation on every refresh.
         List<String> values = new ArrayList<>();
-        for (PersonSummary summary : load()) {
+        for (PersonSummary summary : table == null ? List.<PersonSummary>of() : table.allItems()) {
             String level = summary.educationLevel();
             if (level != null && !level.isBlank() && !values.contains(level)) values.add(level);
         }

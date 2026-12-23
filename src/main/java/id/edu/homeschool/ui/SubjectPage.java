@@ -31,11 +31,8 @@ public final class SubjectPage extends LearningTablePage<Subject> {
     @Override protected void persist(Subject existing, Map<String, Object> values) {
         String name = FormDialog.text(values, "name");
         String description = FormDialog.text(values, "description");
-        Subject record = existing == null ? new Subject(name, description) : existing;
-        if (existing != null) {
-            record.setName(name);
-            record.setDescription(description);
-        }
+        Subject record = new Subject(name, description);
+        if (existing != null) record.setId(existing.getId());
         workspace.learning().saveSubject(workspace.session().token(), workspace.studentId(), record);
     }
 }

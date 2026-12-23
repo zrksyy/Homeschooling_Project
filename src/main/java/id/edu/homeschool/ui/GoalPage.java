@@ -47,7 +47,7 @@ public final class GoalPage extends LearningTablePage<LearningGoal> {
 
     @Override public void refresh() {
         super.refresh();
-        if (progressSummary != null) progressSummary.refresh();
+        if (progressSummary != null) progressSummary.refresh(loadedItems());
     }
 
     private void toggleAchievement() {
@@ -81,10 +81,12 @@ public final class GoalPage extends LearningTablePage<LearningGoal> {
     @Override protected void persist(LearningGoal existing, Map<String, Object> values) {
         String description = FormDialog.text(values, "description");
         LocalDate date = parseDate(FormDialog.text(values, "date"), "Tanggal target");
-        LearningGoal record = existing == null ? new LearningGoal(description, date) : existing;
+        // Edit a copy: mutating the table's object before validation/save succeeded left the
+        // screen showing unsaved values when the save was rejected.
+        LearningGoal record = new LearningGoal(description, date);
         if (existing != null) {
-            record.setDescription(description);
-            record.setTargetDate(date);
+            record.setId(existing.getId());
+            record.setAchieved(existing.isAchieved());
         }
         workspace.learning().saveGoal(workspace.session().token(), workspace.studentId(), record);
     }

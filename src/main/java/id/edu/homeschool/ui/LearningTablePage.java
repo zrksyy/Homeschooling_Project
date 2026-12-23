@@ -86,6 +86,9 @@ public abstract class LearningTablePage<T> extends JPanel implements AppShell.Re
     /** The record currently shown in the form; null when the form creates a new record. */
     protected T selectedRecord() { return table.selected(); }
 
+    /** Rows loaded by the latest table refresh, so summaries/charts need not query again. */
+    protected List<T> loadedItems() { return table.allItems(); }
+
     /** Extra toolbar buttons a page needs, for example "Tandai selesai" for students. */
     protected void addToolbarAction(JButton button) {
         extraActions.add(button);

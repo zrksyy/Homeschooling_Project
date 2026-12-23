@@ -37,7 +37,12 @@ public final class Theme {
     private static boolean initialDark() {
         try {
             String saved = java.util.prefs.Preferences.userNodeForPackage(Theme.class).get(THEME_KEY, null);
-            if (saved != null) return !"light".equals(saved);
+            if (saved != null) {
+                String normalized = saved.trim().toLowerCase(Locale.ROOT);
+                if (normalized.equals("light")) return false;
+                if (normalized.equals("dark")) return true;
+                // A corrupt value falls through to the system property instead of forcing dark.
+            }
         } catch (RuntimeException ignored) {
             // Preferences that cannot be read fall back to the system property below.
         }
@@ -52,8 +57,11 @@ public final class Theme {
         DARK = dark;
         palette();
         try {
-            java.util.prefs.Preferences.userNodeForPackage(Theme.class).put(THEME_KEY, dark ? "dark" : "light");
-        } catch (RuntimeException ignored) {
+            java.util.prefs.Preferences preferences =
+                    java.util.prefs.Preferences.userNodeForPackage(Theme.class);
+            preferences.put(THEME_KEY, dark ? "dark" : "light");
+            preferences.flush();
+        } catch (RuntimeException | java.util.prefs.BackingStoreException ignored) {
             // Without preferences the choice lasts until the application closes.
         }
     }

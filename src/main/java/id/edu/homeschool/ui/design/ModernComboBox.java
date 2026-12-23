@@ -28,6 +28,7 @@ public class ModernComboBox<T> extends JComboBox<T> {
 
     private boolean focused;
     private boolean applying;
+    private java.util.function.Function<Object, String> labelExtractor;
 
     public ModernComboBox() {
         applyLook();
@@ -35,6 +36,7 @@ public class ModernComboBox<T> extends JComboBox<T> {
             @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                     boolean selected, boolean focused) {
                 super.getListCellRendererComponent(list, value, index, selected, focused);
+                if (labelExtractor != null) setText(labelExtractor.apply(value));
                 setFont(Theme.FONT_13);
                 setForeground(selected ? (Theme.DARK ? Theme.TEXT : Theme.ACCENT_DEEP) : Theme.TEXT);
                 // Every item is painted on a solid colour. A translucent background let the text of
@@ -52,6 +54,16 @@ public class ModernComboBox<T> extends JComboBox<T> {
             @Override public void focusGained(java.awt.event.FocusEvent event) { focused = true; repaint(); }
             @Override public void focusLost(java.awt.event.FocusEvent event) { focused = false; repaint(); }
         });
+    }
+
+    /**
+     * Overrides only the displayed text while keeping the ghosting-safe renderer (solid popup
+     * rows, transparent closed box). Callers must use this instead of replacing the renderer,
+     * which would repaint the closed box as an opaque rectangle over the glass body.
+     */
+    public void setLabelExtractor(java.util.function.Function<Object, String> extractor) {
+        this.labelExtractor = extractor;
+        repaint();
     }
 
     /** The popup surface without transparency, so repainting never stacks old text. */

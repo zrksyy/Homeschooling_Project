@@ -36,6 +36,8 @@ public final class Ui {
     public static JPanel panel(java.awt.LayoutManager layout) {
         JPanel panel = new JPanel(layout);
         panel.setBackground(Theme.CANVAS);
+        // The canvas colour is translucent; claiming opaque would skip repainting what is behind.
+        panel.setOpaque(false);
         return panel;
     }
 

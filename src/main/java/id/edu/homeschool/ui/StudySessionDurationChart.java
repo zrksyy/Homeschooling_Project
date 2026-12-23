@@ -61,14 +61,14 @@ final class StudySessionDurationChart extends JPanel {
         titles.setOpaque(false);
         JLabel title = Ui.label("Durasi sesi belajar");
         title.setFont(Theme.FONT_14_SEMIBOLD);
-        JLabel subtitle = Ui.subtle("Durasi sesi terjadwal.");
+        JLabel subtitle = Ui.muted("Total durasi terjadwal per hari atau per minggu.");
         subtitle.setFont(Theme.FONT_11);
         titles.add(title);
         titles.add(subtitle);
 
         subjectFilter.setPreferredSize(new Dimension(190, Theme.CONTROL_HEIGHT));
         subjectFilter.addActionListener(event -> {
-            if (!updatingFilters) refresh();
+            if (!updatingFilters) refresh(lastSessions);
         });
         periodFilter.setPreferredSize(new Dimension(140, Theme.CONTROL_HEIGHT));
         periodFilter.addItem(new PeriodOption("7 hari", 7, false));
@@ -76,7 +76,7 @@ final class StudySessionDurationChart extends JPanel {
         periodFilter.addItem(new PeriodOption("12 minggu", 84, true));
         periodFilter.setSelectedIndex(1);
         periodFilter.addActionListener(event -> {
-            if (!updatingFilters) refresh();
+            if (!updatingFilters) refresh(lastSessions);
         });
 
         JPanel filters = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, Theme.SPACE_2, 0));
@@ -99,7 +99,15 @@ final class StudySessionDurationChart extends JPanel {
         refresh();
     }
 
+    private List<StudySession> lastSessions;
+
     void refresh() {
+        refresh(null);
+    }
+
+    /** Reuses {@code loaded} (the schedule table's rows) instead of querying sessions again. */
+    void refresh(List<StudySession> loaded) {
+        if (loaded != null) lastSessions = loaded;
         if (!workspace.hasScope()) {
             visibleSessions = List.of();
             buckets = List.of();
@@ -110,10 +118,16 @@ final class StudySessionDurationChart extends JPanel {
         }
 
         try {
-            List<Subject> subjects = workspace.learning().subjects(
-                    workspace.session().token(), workspace.studentId());
-            List<StudySession> sessions = workspace.learning().sessions(
-                    workspace.session().token(), workspace.studentId());
+            List<Subject> subjects = workspace.subjectNames().entrySet().stream()
+                    .map(entry -> {
+                        Subject subject = new Subject(entry.getValue(), "");
+                        subject.setId(entry.getKey());
+                        return subject;
+                    }).toList();
+            List<StudySession> sessions = loaded != null ? loaded
+                    : lastSessions != null && !workspace.hasScope() ? lastSessions
+                    : workspace.learning().sessions(workspace.session().token(), workspace.studentId());
+            lastSessions = sessions;
             reloadSubjectFilter(subjects);
 
             SubjectOption selectedSubject = (SubjectOption) subjectFilter.getSelectedItem();
@@ -243,7 +257,7 @@ final class StudySessionDurationChart extends JPanel {
     private static final class DurationPlot extends JComponent {
         private static final int LEFT = 54;
         private static final int RIGHT = 18;
-        private static final int TOP = 18;
+        private static final int TOP = 28;
         private static final int BOTTOM = 34;
         private List<Bucket> buckets = List.of();
         private List<java.awt.Rectangle> barLocations = List.of();
@@ -284,6 +298,10 @@ final class StudySessionDurationChart extends JPanel {
 
         void setBuckets(List<Bucket> values) {
             buckets = List.copyOf(values);
+            // Locations belong to the previous data; keeping them made tooltips/hover point
+            // at bars that no longer exist after the data shrank.
+            barLocations = List.of();
+            hovered = -1;
             repaint();
         }
 
@@ -296,6 +314,7 @@ final class StudySessionDurationChart extends JPanel {
         public String getToolTipText(MouseEvent event) {
             for (int index = 0; index < barLocations.size(); index++) {
                 if (barLocations.get(index).contains(event.getPoint())) {
+                    if (index >= buckets.size()) return null;
                     Bucket bucket = buckets.get(index);
                     return String.format(Locale.forLanguageTag("id"),
                             "<html><b>%s</b><br>%d menit terjadwal<br>%d sesi%s</html>",
@@ -322,7 +341,10 @@ final class StudySessionDurationChart extends JPanel {
             int chartHeight = height - TOP - BOTTOM;
             long maximum = buckets.stream().mapToLong(Bucket::durationMinutes).max().orElse(0);
             long step = maximum <= 60 ? 15 : maximum <= 240 ? 60 : (long) Math.ceil(maximum / 4.0 / 15.0) * 15;
-            long axisMaximum = Math.max(step, (long) Math.ceil(maximum / (double) step) * step);
+            // Round the axis up to a multiple of 4*step so every tick label lands exactly on
+            // its grid line (a 45-minute axis used to label ticks 45/33/22/11/0).
+            long axisMaximum = Math.max(4 * step,
+                    (long) Math.ceil(maximum / (4.0 * step)) * 4 * step);
             FontMetrics metrics = g.getFontMetrics();
             for (int tick = 0; tick <= 4; tick++) {
                 long value = axisMaximum * (4 - tick) / 4;
@@ -340,10 +362,13 @@ final class StudySessionDurationChart extends JPanel {
                 for (int index = 0; index < buckets.size(); index++) {
                     Bucket bucket = buckets.get(index);
                     int center = LEFT + (int) Math.round(slotWidth * (index + 0.5));
-                    int barHeight = (int) Math.round(chartHeight * bucket.durationMinutes() / axisMaximum);
+                    // Minimum visible height is applied before computing Y, so a tiny bar
+                    // grows upward from the baseline instead of below it.
+                    int barHeight = Math.max(3,
+                            (int) Math.round(chartHeight * bucket.durationMinutes() / (double) axisMaximum));
                     int barY = TOP + chartHeight - barHeight;
                     java.awt.Rectangle bar = new java.awt.Rectangle(center - barWidth / 2, barY, barWidth,
-                            Math.max(3, barHeight));
+                            barHeight);
                     locations.add(bar);
                     boolean focus = hovered == index;
                     int alpha = hovered < 0 || focus ? 255 : 110;
@@ -359,7 +384,12 @@ final class StudySessionDurationChart extends JPanel {
                                 center - metrics.stringWidth(bucket.durationMinutes() + "m") / 2));
                         g.drawString(bucket.durationMinutes() + "m", labelX, Math.max(TOP + metrics.getAscent(), barY - 5));
                     }
-                    if (buckets.size() <= 14 || index == 0 || index == buckets.size() - 1 || index % 5 == 0) {
+                    int labelStride = Math.max(1,
+                            (int) Math.ceil((metrics.stringWidth("30 Sep") + 10) / (double) slotWidth));
+                    boolean lastLabel = index == buckets.size() - 1
+                            && (buckets.size() - 1) % labelStride != 0
+                            && buckets.size() - 1 - ((buckets.size() - 1) / labelStride) * labelStride >= labelStride / 2 + 1;
+                    if (index % labelStride == 0 || lastLabel) {
                         String date = bucket.startDate().format(DAY_LABEL);
                         int labelX = Math.max(LEFT, Math.min(width - RIGHT - metrics.stringWidth(date),
                                 center - metrics.stringWidth(date) / 2));

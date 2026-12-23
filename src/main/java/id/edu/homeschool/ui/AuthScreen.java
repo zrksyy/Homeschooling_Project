@@ -388,29 +388,79 @@ public final class AuthScreen extends JPanel {
         submit.addActionListener(event -> {
             char[] secret = password.getPassword();
             char[] confirm = confirmation.getPassword();
-            try {
-                if (!java.util.Arrays.equals(secret, confirm)) {
-                    throw new IllegalArgumentException("Konfirmasi kata sandi tidak sama.");
-                }
-                AccountRole selected = (AccountRole) role.getSelectedItem();
+            AccountRole selected = (AccountRole) role.getSelectedItem();
+            String nameText = name.getText();
+            String emailText = email.getText();
+            String educationText = education.getText();
+            if (!java.util.Arrays.equals(secret, confirm)) {
+                clear(secret);
+                clear(confirm);
+                password.setText("");
+                confirmation.setText("");
+                showError("Konfirmasi kata sandi tidak sama.");
+                return;
+            }
+            if (selected == null) {
+                clear(secret);
+                clear(confirm);
+                showError("Peran akun wajib dipilih.");
+                return;
+            }
+            clear(confirm);
+            password.setText("");
+            confirmation.setText("");
+            Runnable register = () -> {
                 if (selected == AccountRole.SISWA) {
-                    auth.registerStudent(name.getText(), email.getText(), secret, education.getText());
+                    auth.registerStudent(nameText, emailText, secret, educationText);
                 } else {
-                    auth.registerTeacher(name.getText(), email.getText(), secret);
+                    auth.registerTeacher(nameText, emailText, secret);
                 }
+            };
+            Runnable success = () -> {
                 name.setText("");
                 email.setText("");
                 education.setText("");
                 showNotice("Akun berhasil dibuat. Silakan masuk dengan akun baru Anda.");
                 modes.show(modeArea, LOGIN);
-            } catch (RuntimeException exception) {
-                showError(exception.getMessage());
-            } finally {
-                clear(secret);
-                clear(confirm);
-                password.setText("");
-                confirmation.setText("");
+            };
+            if (!isShowing()) {
+                try {
+                    register.run();
+                    success.run();
+                } catch (RuntimeException exception) {
+                    showError(exception.getMessage());
+                } finally {
+                    clear(secret);
+                }
+                return;
             }
+            // Hashing the password is deliberately expensive; like sign-in it runs on a worker
+            // so the window keeps repainting, and the disabled button prevents double submits.
+            String idleText = submit.getText();
+            submit.setEnabled(false);
+            submit.setText("Memproses…");
+            new javax.swing.SwingWorker<Void, Void>() {
+                @Override protected Void doInBackground() {
+                    register.run();
+                    return null;
+                }
+
+                @Override protected void done() {
+                    clear(secret);
+                    submit.setText(idleText);
+                    submit.setEnabled(true);
+                    try {
+                        get();
+                        success.run();
+                    } catch (java.util.concurrent.ExecutionException exception) {
+                        Throwable cause = exception.getCause();
+                        showError(cause == null ? null : cause.getMessage());
+                    } catch (InterruptedException exception) {
+                        Thread.currentThread().interrupt();
+                        showError("Pendaftaran dibatalkan.");
+                    }
+                }
+            }.execute();
         });
 
         JButton switcher = linkButton("Sudah punya akun? Masuk");

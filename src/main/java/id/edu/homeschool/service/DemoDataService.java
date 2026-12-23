@@ -13,7 +13,6 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.Objects;
 
 /**
@@ -23,8 +22,9 @@ import java.util.Objects;
  * <p>The seeder is deliberately conservative. It never overwrites an existing record: accounts
  * are matched by e-mail address, learning records are only created for a student that has no
  * learning data at all, and SQLite marker tables record what has already been seeded so the data is
- * never created twice. Deleting the demo records keeps them deleted, and user data is never
- * touched.</p>
+ * never created twice. A one-time versioned repair replaces demo-marked records seeded by the
+ * older shared-list design with each student's own plan. Deleting the demo records after that
+ * repair keeps them deleted, and user data is never touched.</p>
  *
  * <p>The SQLite demo marker tables tell demo data apart from user data. The legacy
  * {@code demo-data.json} file is only a migration source and is preserved for recovery.</p>
@@ -484,70 +484,42 @@ public final class DemoDataService {
                     3. Karena pada setiap perpindahan energi sebagian energi berubah menjadi panas dan hilang ke lingkungan.
                     4. Dekomposer menguraikan sisa makhluk hidup sehingga unsur hara kembali ke tanah dan dapat dipakai tumbuhan."""));
 
-    private static final List<TaskSeed> TASKS = List.of(
-            new TaskSeed("Matematika", "Latihan Persamaan Linear",
-                    "Kerjakan lima soal persamaan linear pada halaman 12. Tuliskan setiap langkah penyelesaian, lalu periksa kembali hasilmu dengan memasukkan nilai x ke persamaan awal. Kumpulkan catatan hasil latihan pada buku tulis.",
-                    3, false),
-            new TaskSeed("Matematika", "Latihan Himpunan dan Irisan",
-                    "Tentukan gabungan, irisan, dan selisih dari dua himpunan yang diberikan pada lembar soal. Tambahkan satu soal cerita tentang himpunan di kelas.",
-                    7, true),
-            new TaskSeed("Bahasa Indonesia", "Tulis Teks Eksplanasi tentang Hujan",
-                    "Susunlah teks eksplanasi sepanjang 150 sampai 200 kata yang menjelaskan proses terjadinya hujan. Teks wajib memuat kalimat utama, kalimat penjelas, dan kalimat penutup.",
-                    5, false),
-            new TaskSeed("Bahasa Indonesia", "Identifikasi Ciri Teks Eksplanasi",
-                    "Bacalah tiga teks eksplanasi dari buku Bahasa Indonesia kelas VIII, lalu tandai kalimat utama dan kalimat penjelas pada setiap teks. Tulislah hasil identifikasinya.",
-                    2, true),
-            new TaskSeed("IPA", "Diagram Sistem Pernapasan",
-                    "Buat diagram alur jalannya udara dari rongga hidung menuju alveolus. Sertakan keterangan fungsi setiap organ dan tanda panah arah aliran udara.",
-                    4, false),
-            new TaskSeed("IPA", "Rantai Makanan di Ekosistem",
-                    "Tuliskan dua rantai makanan dari ekosistem sekitar tempat tinggalmu, kemudian gambarkan jaring makanan yang terbentuk dari kedua rantai tersebut.",
-                    11, false),
-            new TaskSeed("IPS", "Analisis Dampak Perubahan Sosial",
-                    "Pilih satu bentuk perubahan sosial di lingkunganmu, lalu analisis dampak positif dan negatifnya. Sertakan sikap yang sebaiknya diambil masyarakat terhadap perubahan tersebut.",
-                    9, true),
-            new TaskSeed("Bahasa Inggris", "Write a Descriptive Text About Your Home",
-                    "Write a descriptive text of 5 to 7 sentences about your house. Include the social paragraph, the elaboration paragraph, and the closing paragraph. Pay attention to the use of possessive pronouns and prepositions of place.",
-                    6, false),
-            new TaskSeed("Bahasa Inggris", "Vocabulary and Listening Quiz",
-                    "Complete the vocabulary quiz about rooms and furniture, then answer the listening questions about a house description. Record your answer on the answer sheet provided.",
-                    -2, false),
-            new TaskSeed("PJOK", "Hitung Denyut Nadi Target",
-                    "Hitung denyut nadi maksimum dan rentang denyut nadi target kamu, lalu susun program latihan aerobik selama satu minggu beserta alasannya.",
-                    8, false),
-            new TaskSeed("Seni Budaya", "Sketsa Motif Batik",
-                    "Buat satu sketsa motif batik berukuran 10 x 10 cm pada kertas gambar. Motif wajib memuat bentuk dasar yang diulang-ulang dan diberi warna sesuai tema yang kamu pilih.",
-                    10, true),
-            new TaskSeed("Bahasa Indonesia", "Paragraf Argumentasi",
-                    "Tulis satu paragraf argumentasi tentang pentingnya belajar di rumah dengan minimal empat kalimat. Sertakan satu alasan dan satu bukti yang relevan.",
-                    1, false));
-
-    private static final List<SessionSeed> SESSIONS = List.of(
-            new SessionSeed("Matematika", 1, LocalTime.of(8, 0), 90, "Sesi pagi: latihan persamaan linear"),
-            new SessionSeed("Bahasa Indonesia", 1, LocalTime.of(14, 0), 60, "Menulis teks eksplanasi"),
-            new SessionSeed("IPA", 2, LocalTime.of(9, 30), 75, "Sistem pernapasan manusia"),
-            new SessionSeed("Bahasa Inggris", 3, LocalTime.of(15, 0), 45, "Descriptive text: rumah"),
-            new SessionSeed("PJOK", 4, LocalTime.of(7, 0), 60, "Latihan aerobik pagi"),
-            new SessionSeed("IPS", 5, LocalTime.of(13, 30), 60, "Studi kasus perubahan sosial"),
-            new SessionSeed("Matematika", 6, LocalTime.of(10, 0), 90, "Latihan himpunan"),
-            new SessionSeed("Seni Budaya", -2, LocalTime.of(16, 0), 60, "Praktik menggambar motif"));
-
     /**
-     * What one demo student has learned. Each student gets a different set of tasks, a different
-     * completion pattern, their own sample sessions and their own scores and goals, so the four
-     * demo accounts do not show the same numbers.
-     *
-     * @param taskIndexes      indexes into {@link #TASKS} that belong to this student
-     * @param completedTasks   indexes (from taskIndexes) that the student has finished
-     * @param dueShift         days added to the due date of every task of this student
-     * @param sessionIndexes   indexes into {@link #SESSIONS} that belong to this student
+     * What one demo student has learned. Every plan carries its own explicit tasks and
+     * sessions (own titles, instructions, dates, times and notes) plus its own evaluations
+     * and goals, so no two demo students ever show the same learning records. The previous
+     * design picked indexes into shared task/session lists, which made shared entries
+     * identical between students.
      */
-    private record StudentPlan(String email, int[] taskIndexes, Set<Integer> completedTasks, int dueShift,
-            int[] sessionIndexes, List<EvaluationSeed> evaluations, List<GoalSeed> goals) { }
+    private record StudentPlan(String email, List<TaskSeed> tasks, List<SessionSeed> sessions,
+            List<EvaluationSeed> evaluations, List<GoalSeed> goals) { }
 
     private static final List<StudentPlan> STUDENT_PLANS = List.of(
-            new StudentPlan("dimas@demo.test", new int[]{0, 1, 4, 5, 8, 9}, Set.of(1, 4, 9), 0,
-                    new int[]{0, 2, 6, 7},
+            new StudentPlan("dimas@demo.test",
+                    List.of(
+                            new TaskSeed("Matematika", "Latihan Persamaan Linear Satu Variabel",
+                                    "Kerjakan lima soal persamaan linear pada halaman 12. Tuliskan setiap langkah penyelesaian, lalu periksa kembali hasilmu dengan memasukkan nilai x ke persamaan awal.",
+                                    3, false),
+                            new TaskSeed("Matematika", "Latihan Himpunan dan Irisan",
+                                    "Tentukan gabungan, irisan, dan selisih dari dua himpunan pada lembar soal Dimas, lalu buat satu soal cerita himpunan tentang ekstrakurikuler.",
+                                    7, true),
+                            new TaskSeed("IPA", "Diagram Alur Pernapasan Dimas",
+                                    "Buat diagram alur jalannya udara dari rongga hidung menuju alveolus, lengkapi dengan fungsi setiap organ dan panah arah aliran udara.",
+                                    4, true),
+                            new TaskSeed("IPA", "Jaring Makanan di Kebun Belakang",
+                                    "Amati kebun belakang rumah, tuliskan dua rantai makanan yang kamu temukan, lalu gabungkan menjadi satu jaring makanan.",
+                                    11, false),
+                            new TaskSeed("Bahasa Inggris", "Vocabulary Quiz: Rooms and Furniture",
+                                    "Complete the vocabulary quiz about rooms and furniture, then label the picture of a living room with ten English words.",
+                                    -2, false),
+                            new TaskSeed("PJOK", "Hitung Denyut Nadi Target Dimas",
+                                    "Hitung denyut nadi maksimum dan rentang targetmu, lalu susun jadwal latihan aerobik pagi selama satu minggu.",
+                                    8, true)),
+                    List.of(
+                            new SessionSeed("Matematika", 1, LocalTime.of(8, 0), 90, "Sesi pagi Dimas: latihan persamaan linear"),
+                            new SessionSeed("IPA", 2, LocalTime.of(9, 30), 75, "Dimas menggambar diagram sistem pernapasan"),
+                            new SessionSeed("Matematika", 6, LocalTime.of(10, 0), 90, "Dimas berlatih himpunan dan irisan"),
+                            new SessionSeed("Seni Budaya", -2, LocalTime.of(16, 0), 60, "Dimas praktik menggambar motif sore hari")),
                     List.of(
                             new EvaluationSeed("Matematika", -6, 95, 100,
                                     "Operasi persamaan linear sudah sangat rapi. Tingkatkan kecepatan menulis langkah."),
@@ -563,8 +535,30 @@ public final class DemoDataService {
                             new GoalSeed("Menguasai persamaan linear satu variabel sampai tingkat soal cerita", 30, true),
                             new GoalSeed("Menjelaskan jalur udara dari hidung sampai alveolus tanpa melihat catatan", 14, false),
                             new GoalSeed("Menyelesaikan latihan himpunan tanpa bantuan selama satu minggu", 10, true))),
-            new StudentPlan("nadia@demo.test", new int[]{2, 3, 6, 7, 8, 11}, Set.of(3, 8, 11), 1,
-                    new int[]{1, 3, 7},
+            new StudentPlan("nadia@demo.test",
+                    List.of(
+                            new TaskSeed("Bahasa Indonesia", "Teks Eksplanasi Nadia tentang Siklus Hujan",
+                                    "Susun teks eksplanasi 150 sampai 200 kata tentang proses terjadinya hujan dengan kalimat utama, kalimat penjelas, dan penutup.",
+                                    6, false),
+                            new TaskSeed("Bahasa Indonesia", "Tandai Kalimat Utama Tiga Teks",
+                                    "Baca tiga teks eksplanasi dari buku Bahasa Indonesia, tandai kalimat utama dan penjelasnya, lalu tulis hasil identifikasimu.",
+                                    3, true),
+                            new TaskSeed("IPS", "Analisis Perubahan Sosial di Kampung Nadia",
+                                    "Pilih satu perubahan sosial di kampungmu, analisis dampak positif dan negatifnya, dan tentukan sikap masyarakat yang tepat.",
+                                    10, false),
+                            new TaskSeed("Bahasa Inggris", "Descriptive Text: Nadia's House",
+                                    "Write a descriptive text of 5 to 7 sentences about your house, including possessive pronouns and prepositions of place.",
+                                    7, false),
+                            new TaskSeed("Bahasa Inggris", "Listening Quiz: A House Description",
+                                    "Listen to the house description twice, answer the listening questions, and write five new words you heard.",
+                                    -1, true),
+                            new TaskSeed("Bahasa Indonesia", "Paragraf Argumentasi Nadia",
+                                    "Tulis paragraf argumentasi tentang pentingnya belajar di rumah, minimal empat kalimat dengan satu alasan dan satu bukti.",
+                                    2, true)),
+                    List.of(
+                            new SessionSeed("Bahasa Indonesia", 1, LocalTime.of(14, 0), 60, "Nadia menulis teks eksplanasi hujan"),
+                            new SessionSeed("Bahasa Inggris", 3, LocalTime.of(15, 30), 45, "Nadia berlatih descriptive text tentang rumahnya"),
+                            new SessionSeed("Seni Budaya", -3, LocalTime.of(15, 0), 50, "Nadia mewarnai sketsa motif bunga")),
                     List.of(
                             new EvaluationSeed("Bahasa Indonesia", -5, 93, 100,
                                     "Struktur teks eksplanasi rapi dan kalimat penjelasnya jelas."),
@@ -577,8 +571,30 @@ public final class DemoDataService {
                     List.of(
                             new GoalSeed("Menyusun teks eksplanasi minimal lima paragraf", 21, false),
                             new GoalSeed("Menulis teks deskriptif bahasa Inggris sepanjang tujuh kalimat", 7, true))),
-            new StudentPlan("yusuf@demo.test", new int[]{0, 4, 5, 6, 9, 10}, Set.of(5, 6), -1,
-                    new int[]{2, 4, 5},
+            new StudentPlan("yusuf@demo.test",
+                    List.of(
+                            new TaskSeed("Matematika", "Soal Cerita Persamaan Linear Yusuf",
+                                    "Selesaikan tiga soal cerita persamaan linear tentang usia dan harga barang, tuliskan model matematikanya terlebih dahulu.",
+                                    2, false),
+                            new TaskSeed("IPA", "Label Organ Pernapasan pada Gambar",
+                                    "Beri label pada gambar organ pernapasan yang disediakan dan jelaskan fungsi trakea serta alveolus dengan kalimatmu sendiri.",
+                                    3, false),
+                            new TaskSeed("IPA", "Rantai Makanan di Sawah Yusuf",
+                                    "Tuliskan rantai makanan dari ekosistem sawah dekat rumahmu, mulai dari padi sampai predator puncaknya.",
+                                    10, true),
+                            new TaskSeed("IPS", "Dampak Pasar Modern bagi Pedagang Kecil",
+                                    "Wawancarai satu pedagang kecil atau amati lingkunganmu, lalu tulis dampak positif dan negatif berdirinya pasar modern.",
+                                    8, true),
+                            new TaskSeed("PJOK", "Program Latihan Aerobik Yusuf",
+                                    "Susun program latihan aerobik lima hari untuk dirimu sendiri lengkap dengan durasi dan alasan pemilihannya.",
+                                    7, false),
+                            new TaskSeed("Seni Budaya", "Motif Ukiran Kayu Yusuf",
+                                    "Buat sketsa motif ukiran kayu bertema tumbuhan berukuran 10 x 10 cm dan beri keterangan makna motifnya.",
+                                    9, false)),
+                    List.of(
+                            new SessionSeed("IPA", 2, LocalTime.of(10, 0), 60, "Yusuf mempelajari organ pernapasan dengan gambar"),
+                            new SessionSeed("PJOK", 4, LocalTime.of(6, 30), 45, "Yusuf latihan aerobik pagi sebelum belajar"),
+                            new SessionSeed("IPS", 5, LocalTime.of(13, 0), 75, "Yusuf diskusi studi kasus perubahan sosial")),
                     List.of(
                             new EvaluationSeed("IPA", -5, 81, 100,
                                     "Nama organ pernapasan sudah tepat. Ulangi jaring makanan dengan contoh lokal."),
@@ -591,8 +607,26 @@ public final class DemoDataService {
                     List.of(
                             new GoalSeed("Memahami sistem pernapasan manusia dan dapat menjelaskannya", 14, false),
                             new GoalSeed("Mengidentifikasi satu perubahan sosial di lingkungan sekitar", 9, true))),
-            new StudentPlan("aulia@demo.test", new int[]{10, 9, 3, 8, 11}, Set.of(10), 2,
-                    new int[]{7, 4},
+            new StudentPlan("aulia@demo.test",
+                    List.of(
+                            new TaskSeed("Seni Budaya", "Sketsa Motif Batik Aulia",
+                                    "Buat sketsa motif batik bunga berukuran 10 x 10 cm dengan pola berulang, lalu warnai sesuai tema pilihanmu.",
+                                    12, true),
+                            new TaskSeed("PJOK", "Pemanasan dan Denyut Nadi Aulia",
+                                    "Lakukan pemanasan sepuluh menit, hitung denyut nadimu sebelum dan sesudahnya, lalu catat perbedaannya.",
+                                    10, false),
+                            new TaskSeed("Bahasa Indonesia", "Kalimat Utama Teks Hujan Aulia",
+                                    "Baca teks eksplanasi tentang hujan, temukan kalimat utama setiap paragraf, dan salin ke buku tulismu.",
+                                    4, false),
+                            new TaskSeed("Bahasa Inggris", "Kartu Kata Benda di Rumah Aulia",
+                                    "Buat sepuluh kartu gambar benda di rumah beserta nama bahasa Inggrisnya, lalu hafalkan lima di antaranya.",
+                                    0, false),
+                            new TaskSeed("Bahasa Indonesia", "Paragraf Pendapat Aulia tentang Membaca",
+                                    "Tulis satu paragraf pendapat tentang manfaat membaca buku, minimal tiga kalimat dengan alasan yang jelas.",
+                                    3, false)),
+                    List.of(
+                            new SessionSeed("Seni Budaya", -1, LocalTime.of(15, 30), 60, "Aulia praktik menggambar motif batik bunga"),
+                            new SessionSeed("PJOK", 3, LocalTime.of(7, 30), 40, "Aulia pemanasan dan latihan kebugaran ringan")),
                     List.of(
                             new EvaluationSeed("Seni Budaya", -4, 96, 100,
                                     "Motif batik berulang dengan rapi dan warnanya serasi."),
@@ -624,10 +658,13 @@ public final class DemoDataService {
             ensureAccounts();
             connectAccounts();
             seedCurricula();
-            saveMarkers();
         } catch (RuntimeException exception) {
             // A failure while seeding must never stop the application from starting.
             System.err.println("Data demo tidak dapat dibuat: " + exception.getMessage());
+        } finally {
+            // Persist markers even after a partial seed, so the next start can repair the
+            // demo-marked remainder instead of mistaking it for user data.
+            saveMarkers();
         }
     }
 
@@ -706,30 +743,105 @@ public final class DemoDataService {
         }
     }
 
+    /**
+     * Version of the per-student demo plans. Databases seeded by the older shared-list design
+     * hold identical tasks/sessions (and possibly evaluations/goals) for several students and
+     * were never repaired, because the seeded-student marker made every later start skip them.
+     * The one-time repair below replaces only demo-marked learning records of each demo
+     * student with that student's own plan; user-created records are never touched, and a
+     * student without demo-marked records never gains demo data from the repair.
+     */
+    private static final String DEMO_SEED_VERSION = "demo-seed-v2-unique-plans";
+
+    private static final java.util.Set<String> LEARNING_TYPES = java.util.Set.of(
+            LearningWorkspaceService.TYPE_TASK, LearningWorkspaceService.TYPE_SESSION,
+            LearningWorkspaceService.TYPE_EVALUATION, LearningWorkspaceService.TYPE_GOAL);
+
     /** Creates the learning records for every student that does not have any yet. */
     private void seedCurricula() {
+        boolean repairDone = repositories.database().migrationComplete(DEMO_SEED_VERSION);
+        boolean allHandled = true;
         for (int index = 0; index < STUDENT_ACCOUNTS.size(); index++) {
             DemoAccount account = STUDENT_ACCOUNTS.get(index);
             String studentAccountId = auth.findByEmail(account.email())
                     .map(id.edu.homeschool.model.UserAccount::getId).orElse(null);
-            if (studentAccountId == null) continue;
-            if (markers.isSeededStudent(studentAccountId)) continue;
-            if (hasLearningRecord(studentAccountId)) {
+            if (studentAccountId == null) {
+                allHandled = false;
+                continue;
+            }
+            boolean seeded = markers.isSeededStudent(studentAccountId);
+            boolean hasDemoLearning = !demoLearningGrants(studentAccountId).isEmpty();
+            if (seeded && repairDone) continue;
+            if (!seeded && !hasDemoLearning && hasLearningRecord(studentAccountId)) {
                 // The student already has data of their own, so nothing is added.
                 markers.markSeededStudent(studentAccountId);
                 continue;
             }
-            String teacherEmail = index == STUDENT_ACCOUNTS.size() - 1
-                    ? TEACHER_ACCOUNTS.get(1).email() : TEACHER_ACCOUNTS.get(0).email();
+            if (seeded && !hasDemoLearning) {
+                // Demo records were deleted (or only user data exists): keep them deleted.
+                continue;
+            }
+            String teacherEmail = teacherEmailFor(index, studentAccountId);
             UserSession teacher = login(teacherEmail, TEACHER_PASSWORD);
             UserSession student = login(account.email(), STUDENT_PASSWORD);
-            if (teacher == null || student == null) continue;
+            if (teacher == null || student == null) {
+                allHandled = false;
+                continue;
+            }
             try {
-                seedCurriculum(teacher, student, studentAccountId, planOf(account.email()));
+                if (hasDemoLearning) deleteDemoLearning(studentAccountId);
+                java.util.Map<String, String> subjectIds =
+                        ensureSubjectsAndMaterials(teacher, studentAccountId);
+                seedLearningRecords(teacher, student, studentAccountId, planOf(account.email()), subjectIds);
                 markers.markSeededStudent(studentAccountId);
             } catch (RuntimeException exception) {
+                allHandled = false;
                 System.err.println("Data demo siswa " + account.email() + " tidak lengkap: " + exception.getMessage());
             }
+        }
+        if (allHandled && !repairDone) {
+            repositories.database().markMigrationComplete(DEMO_SEED_VERSION);
+        }
+    }
+
+    /** Grants of demo-marked task/session/evaluation/goal records belonging to one student. */
+    private List<id.edu.homeschool.model.LearningAccessGrant> demoLearningGrants(String studentAccountId) {
+        return repositories.learningAccessGrants().findAll().stream()
+                .filter(grant -> studentAccountId.equals(grant.getStudentAccountId()))
+                .filter(grant -> LEARNING_TYPES.contains(grant.getResourceType()))
+                .filter(grant -> markers.isResource(grant.getResourceType(), grant.getResourceId()))
+                .toList();
+    }
+
+    /** The demo teacher that owns the student's existing demo records, else the default pairing. */
+    private String teacherEmailFor(int studentIndex, String studentAccountId) {
+        for (var grant : demoLearningGrants(studentAccountId)) {
+            String email = repositories.accounts().findById(grant.getTeacherAccountId())
+                    .map(id.edu.homeschool.model.UserAccount::getEmail).orElse(null);
+            if (email != null && TEACHER_ACCOUNTS.stream().anyMatch(teacher -> teacher.email().equals(email))) {
+                return email;
+            }
+        }
+        return studentIndex == STUDENT_ACCOUNTS.size() - 1
+                ? TEACHER_ACCOUNTS.get(1).email() : TEACHER_ACCOUNTS.get(0).email();
+    }
+
+    /** Removes only the demo-marked learning records (and their grants/markers) of one student. */
+    private void deleteDemoLearning(String studentAccountId) {
+        for (var grant : demoLearningGrants(studentAccountId)) {
+            switch (grant.getResourceType()) {
+                case LearningWorkspaceService.TYPE_TASK ->
+                        repositories.deleteRecordAndGrant(repositories.tasks(), grant.getResourceId(), grant.getId());
+                case LearningWorkspaceService.TYPE_SESSION ->
+                        repositories.deleteRecordAndGrant(repositories.sessions(), grant.getResourceId(), grant.getId());
+                case LearningWorkspaceService.TYPE_EVALUATION ->
+                        repositories.deleteRecordAndGrant(repositories.evaluations(), grant.getResourceId(), grant.getId());
+                case LearningWorkspaceService.TYPE_GOAL ->
+                        repositories.deleteRecordAndGrant(repositories.goals(), grant.getResourceId(), grant.getId());
+                default -> { }
+            }
+            List<String> marked = markers.getResources().get(grant.getResourceType());
+            if (marked != null) marked.remove(grant.getResourceId());
         }
     }
 
@@ -738,34 +850,55 @@ public final class DemoDataService {
                 .anyMatch(grant -> studentAccountId.equals(grant.getStudentAccountId()));
     }
 
-    private void seedCurriculum(UserSession teacher, UserSession student, String studentAccountId, StudentPlan plan) {
+    /**
+     * Subject ids by name for the student, creating any missing subject (and the shared
+     * materials when none exist yet). Existing subjects/materials are kept as they are.
+     */
+    private java.util.Map<String, String> ensureSubjectsAndMaterials(UserSession teacher, String studentAccountId) {
         String token = teacher.token();
-        String studentToken = student.token();
-        LocalDate today = LocalDate.now();
         java.util.Map<String, String> subjectIds = new java.util.LinkedHashMap<>();
+        for (var grant : repositories.learningAccessGrants().findAll()) {
+            if (!studentAccountId.equals(grant.getStudentAccountId())
+                    || !LearningWorkspaceService.TYPE_SUBJECT.equals(grant.getResourceType())) continue;
+            repositories.subjects().findById(grant.getResourceId())
+                    .ifPresent(subject -> subjectIds.putIfAbsent(subject.getName(), subject.getId()));
+        }
         for (SubjectSeed seed : SUBJECTS) {
+            if (subjectIds.containsKey(seed.name())) continue;
             Subject subject = learning.saveSubject(token, studentAccountId, new Subject(seed.name(), seed.description()));
             subjectIds.put(seed.name(), subject.getId());
             markers.markResource(LearningWorkspaceService.TYPE_SUBJECT, subject.getId());
         }
-        for (MaterialSeed seed : MATERIALS) {
-            String subjectId = subjectIds.get(seed.subject());
-            if (subjectId == null) continue;
-            LearningMaterial material = learning.saveMaterial(token, studentAccountId, new LearningMaterial(subjectId,
-                    seed.title(), seed.type(), seed.location(), seed.notes(), seed.objectives(), seed.content()));
-            markers.markResource(LearningWorkspaceService.TYPE_MATERIAL, material.getId());
+        boolean hasDemoMaterials = repositories.learningAccessGrants().findAll().stream()
+                .anyMatch(grant -> studentAccountId.equals(grant.getStudentAccountId())
+                        && LearningWorkspaceService.TYPE_MATERIAL.equals(grant.getResourceType())
+                        && markers.isResource(grant.getResourceType(), grant.getResourceId()));
+        if (!hasDemoMaterials) {
+            for (MaterialSeed seed : MATERIALS) {
+                String subjectId = subjectIds.get(seed.subject());
+                if (subjectId == null) continue;
+                LearningMaterial material = learning.saveMaterial(token, studentAccountId, new LearningMaterial(subjectId,
+                        seed.title(), seed.type(), seed.location(), seed.notes(), seed.objectives(), seed.content()));
+                markers.markResource(LearningWorkspaceService.TYPE_MATERIAL, material.getId());
+            }
         }
-        for (int index : plan.taskIndexes()) {
-            TaskSeed seed = TASKS.get(index);
+        return subjectIds;
+    }
+
+    private void seedLearningRecords(UserSession teacher, UserSession student, String studentAccountId,
+            StudentPlan plan, java.util.Map<String, String> subjectIds) {
+        String token = teacher.token();
+        String studentToken = student.token();
+        LocalDate today = LocalDate.now();
+        for (TaskSeed seed : plan.tasks()) {
             String subjectId = subjectIds.get(seed.subject());
             if (subjectId == null) continue;
             LearningTask task = learning.saveTask(token, studentAccountId, new LearningTask(seed.title(), subjectId,
-                    today.plusDays(seed.dueOffset() + plan.dueShift()), seed.instructions()));
-            if (plan.completedTasks().contains(index)) learning.setTaskCompleted(studentToken, task.getId(), true);
+                    today.plusDays(seed.dueOffset()), seed.instructions()));
+            if (seed.completed()) learning.setTaskCompleted(studentToken, task.getId(), true);
             markers.markResource(LearningWorkspaceService.TYPE_TASK, task.getId());
         }
-        for (int index : plan.sessionIndexes()) {
-            SessionSeed seed = SESSIONS.get(index);
+        for (SessionSeed seed : plan.sessions()) {
             String subjectId = subjectIds.get(seed.subject());
             if (subjectId == null) continue;
             StudySession session = learning.saveSession(token, studentAccountId, new StudySession(subjectId,

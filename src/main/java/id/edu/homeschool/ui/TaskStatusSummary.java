@@ -53,6 +53,11 @@ final class TaskStatusSummary extends JPanel {
     }
 
     void refresh() {
+        refresh(null);
+    }
+
+    /** Counts {@code loaded} when given (the table's rows) instead of querying again. */
+    void refresh(List<LearningTask> loaded) {
         completed = 0;
         pending = 0;
         overdue = 0;
@@ -64,7 +69,7 @@ final class TaskStatusSummary extends JPanel {
             return;
         }
         try {
-            List<LearningTask> tasks = workspace.learning().tasks(
+            List<LearningTask> tasks = loaded != null ? loaded : workspace.learning().tasks(
                     workspace.session().token(), workspace.studentId());
             total = tasks.size();
             LocalDate today = LocalDate.now();

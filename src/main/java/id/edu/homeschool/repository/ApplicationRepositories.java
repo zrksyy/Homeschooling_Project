@@ -27,6 +27,8 @@ public final class ApplicationRepositories {
     private final Path dataDirectory;
     private final DatabaseManager database;
     private final DemoMarkerStore demoMarkers;
+    // Legacy single-profile store, kept only so pre-account data stays readable/migratable.
+    @SuppressWarnings("deprecation")
     private final Repository<StudentProfile> profile;
     private final Repository<Siswa> students;
     private final Repository<Pengajar> teachers;
@@ -73,6 +75,7 @@ public final class ApplicationRepositories {
     public Path getDataDirectory() { return dataDirectory; }
     public DatabaseManager database() { return database; }
     public DemoMarkerStore demoMarkers() { return demoMarkers; }
+    @SuppressWarnings("deprecation")
     public Repository<StudentProfile> profiles() { return profile; }
     public Repository<Siswa> students() { return students; }
     public Repository<Pengajar> teachers() { return teachers; }
@@ -90,6 +93,39 @@ public final class ApplicationRepositories {
     public TaskProgressDao taskProgress() { return taskProgress; }
     public TaskDao taskSearch() { return taskSearch; }
 
+    /**
+     * Saves a learning record and (when {@code grant} is non-null) its access grant in one
+     * transaction. Previously the two writes auto-committed separately, so a failed grant left
+     * an orphan record that every later save rejected as an already-used id.
+     */
+    public <T> T saveRecordAndGrant(Repository<T> records, T value, LearningAccessGrant grant) {
+        SqliteRepository<T> recordStore = sqlite(records);
+        SqliteRepository<LearningAccessGrant> grantStore = sqlite(learningAccessGrants);
+        return database.inTransaction(connection -> {
+            T saved = recordStore.saveOn(connection, value);
+            if (grant != null) grantStore.saveOn(connection, grant);
+            return saved;
+        });
+    }
+
+    /** Deletes a learning record and its access grant in one transaction. */
+    public <T> boolean deleteRecordAndGrant(Repository<T> records, String id, String grantId) {
+        SqliteRepository<T> recordStore = sqlite(records);
+        SqliteRepository<LearningAccessGrant> grantStore = sqlite(learningAccessGrants);
+        return database.inTransaction(connection -> {
+            boolean removed = recordStore.deleteOn(connection, id);
+            grantStore.deleteOn(connection, grantId);
+            return removed;
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> SqliteRepository<T> sqlite(Repository<T> repository) {
+        if (repository instanceof SqliteRepository<?> sqlite) return (SqliteRepository<T>) sqlite;
+        throw new IllegalStateException("Repositori ini tidak mendukung transaksi SQLite.");
+    }
+
+    @SuppressWarnings("deprecation")
     private Repository<StudentProfile> profileRepository() {
         return new SqliteRepository<>(database, "profile",
                 r -> readProfile(r),
@@ -278,6 +314,7 @@ public final class ApplicationRepositories {
                 + "teacher_account_id=excluded.teacher_account_id,student_account_id=excluded.student_account_id");
     }
 
+    @SuppressWarnings("deprecation")
     private StudentProfile readProfile(ResultSet r) throws java.sql.SQLException {
         String birth=r.getString("birth_date");
         StudentProfile v=new StudentProfile();

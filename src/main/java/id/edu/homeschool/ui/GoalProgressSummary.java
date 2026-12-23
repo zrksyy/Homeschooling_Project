@@ -52,6 +52,11 @@ final class GoalProgressSummary extends JPanel {
     }
 
     void refresh() {
+        refresh(null);
+    }
+
+    /** Counts {@code loaded} when given (the table's rows) instead of querying again. */
+    void refresh(List<LearningGoal> loaded) {
         achieved = 0;
         total = 0;
         setDemoNotice(null);
@@ -61,7 +66,7 @@ final class GoalProgressSummary extends JPanel {
             return;
         }
         try {
-            List<LearningGoal> goals = workspace.learning().goals(
+            List<LearningGoal> goals = loaded != null ? loaded : workspace.learning().goals(
                     workspace.session().token(), workspace.studentId());
             total = goals.size();
             achieved = (int) goals.stream().filter(LearningGoal::isAchieved).count();

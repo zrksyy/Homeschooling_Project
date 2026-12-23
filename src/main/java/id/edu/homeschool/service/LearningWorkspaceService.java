@@ -20,7 +20,6 @@ import java.nio.file.Path;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Function;
 
 /**
  * Session-scoped facade for learning records. Every read and write is checked against the
@@ -50,27 +49,29 @@ public final class LearningWorkspaceService {
                 .map(id.edu.homeschool.model.TeacherStudentConnection::getStudentAccountId).distinct()
                 .map(id -> repos.accounts().findById(id).orElse(null))
                 .filter(Objects::nonNull)
+                .filter(a -> a.getRole() == AccountRole.SISWA
+                        && a.getStatus() == id.edu.homeschool.model.AccountStatus.ACTIVE)
                 .map(a -> new AccountSummary(a.getId(), a.getName(), a.getEmail(), a.getRole(), a.getEducationLevel()))
                 .toList();
     }
 
     public List<Subject> subjects(String token, String studentId) {
-        return list(token, studentId, TYPE_SUBJECT, repos.subjects()::findAll, Subject::getId);
+        return list(token, studentId, TYPE_SUBJECT, repos.subjects());
     }
     public List<LearningMaterial> materials(String token, String studentId) {
-        return list(token, studentId, TYPE_MATERIAL, repos.materials()::findAll, LearningMaterial::getId);
+        return list(token, studentId, TYPE_MATERIAL, repos.materials());
     }
     public List<LearningTask> tasks(String token, String studentId) {
-        return list(token, studentId, TYPE_TASK, repos.tasks()::findAll, LearningTask::getId);
+        return list(token, studentId, TYPE_TASK, repos.tasks());
     }
     public List<StudySession> sessions(String token, String studentId) {
-        return list(token, studentId, TYPE_SESSION, repos.sessions()::findAll, StudySession::getId);
+        return list(token, studentId, TYPE_SESSION, repos.sessions());
     }
     public List<Evaluation> evaluations(String token, String studentId) {
-        return list(token, studentId, TYPE_EVALUATION, repos.evaluations()::findAll, Evaluation::getId);
+        return list(token, studentId, TYPE_EVALUATION, repos.evaluations());
     }
     public List<LearningGoal> goals(String token, String studentId) {
-        return list(token, studentId, TYPE_GOAL, repos.goals()::findAll, LearningGoal::getId);
+        return list(token, studentId, TYPE_GOAL, repos.goals());
     }
 
     /**
@@ -147,32 +148,46 @@ public final class LearningWorkspaceService {
     }
 
     public Subject saveSubject(String token, String studentId, Subject value) {
-        return save(token, studentId, TYPE_SUBJECT, value.getId(), repos.subjects()::save, repos.subjects(), value);
+        requireValue(value, "Mata pelajaran");
+        return save(token, studentId, TYPE_SUBJECT, value.getId(), repos.subjects(), value);
     }
     public LearningMaterial saveMaterial(String token, String studentId, LearningMaterial value) {
+        requireValue(value, "Materi");
         requireSubject(token, studentId, value.getSubjectId());
-        return save(token, studentId, TYPE_MATERIAL, value.getId(), repos.materials()::save, repos.materials(), value);
+        return save(token, studentId, TYPE_MATERIAL, value.getId(), repos.materials(), value);
     }
     public LearningTask saveTask(String token, String studentId, LearningTask value) {
+        requireValue(value, "Tugas");
         requireSubject(token, studentId, value.getSubjectId());
-        return save(token, studentId, TYPE_TASK, value.getId(), repos.tasks()::save, repos.tasks(), value);
+        return save(token, studentId, TYPE_TASK, value.getId(), repos.tasks(), value);
     }
     public StudySession saveSession(String token, String studentId, StudySession value) {
+        requireValue(value, "Jadwal belajar");
+        // Authorise first; only then stamp the owner ids, so a rejected save never
+        // mutates the caller's object into looking like it belongs to someone else.
+        UserAccount teacher = requireTeacherForStudent(token, studentId);
         requireSubject(token, studentId, value.getSubjectId());
         value.setStudentId(studentId);
-        value.setTeacherId(require(token, AccountRole.PENGAJAR).getId());
-        return save(token, studentId, TYPE_SESSION, value.getId(), repos.sessions()::save, repos.sessions(), value);
+        value.setTeacherId(teacher.getId());
+        return save(token, studentId, TYPE_SESSION, value.getId(), repos.sessions(), value);
     }
     public Evaluation saveEvaluation(String token, String studentId, Evaluation value) {
+        requireValue(value, "Evaluasi");
         requireSubject(token, studentId, value.getSubjectId());
-        return save(token, studentId, TYPE_EVALUATION, value.getId(), repos.evaluations()::save, repos.evaluations(), value);
+        return save(token, studentId, TYPE_EVALUATION, value.getId(), repos.evaluations(), value);
     }
     public LearningGoal saveGoal(String token, String studentId, LearningGoal value) {
-        return save(token, studentId, TYPE_GOAL, value.getId(), repos.goals()::save, repos.goals(), value);
+        requireValue(value, "Target belajar");
+        return save(token, studentId, TYPE_GOAL, value.getId(), repos.goals(), value);
+    }
+
+    private static void requireValue(Object value, String label) {
+        if (value == null) throw new IllegalArgumentException(label + " wajib diisi.");
     }
 
     /** A student may only flip the completion flag of a task that belongs to them. */
     public void setTaskCompleted(String token, String taskId, boolean completed) {
+        if (taskId == null || taskId.isBlank()) throw new IllegalArgumentException("Tugas tidak ditemukan.");
         UserAccount student = require(token, AccountRole.SISWA);
         LearningTask task = repos.tasks().findById(taskId)
                 .orElseThrow(() -> new IllegalArgumentException("Tugas tidak ditemukan."));
@@ -187,17 +202,25 @@ public final class LearningWorkspaceService {
 
     /** A teacher may only flip the achievement flag of a goal that belongs to their student. */
     public void setGoalAchieved(String token, String goalId, boolean achieved) {
+        if (goalId == null || goalId.isBlank()) throw new IllegalArgumentException("Target tidak ditemukan.");
         LearningGoal goal = repos.goals().findById(goalId)
                 .orElseThrow(() -> new IllegalArgumentException("Target tidak ditemukan."));
         LearningAccessGrant grant = grants().stream()
                 .filter(g -> TYPE_GOAL.equals(g.getResourceType()) && goalId.equals(g.getResourceId()))
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("Target tidak ditemukan."));
-        requireTeacherForStudent(token, grant.getStudentAccountId());
+        UserAccount teacher = requireTeacherForStudent(token, grant.getStudentAccountId());
+        // Being connected to the student is not enough: the goal must be this teacher's own,
+        // exactly as save() and delete() already required. Without this a second active
+        // teacher could flip another teacher's goal.
+        if (!teacher.getId().equals(grant.getTeacherAccountId())) throw denied();
         goal.setAchieved(achieved);
         repos.goals().save(goal);
     }
 
     public boolean delete(String token, String studentId, String type, String id) {
+        if (type == null || type.isBlank() || id == null || id.isBlank()) {
+            throw new IllegalArgumentException("Data tidak ditemukan.");
+        }
         UserAccount actor = requireTeacherForStudent(token, studentId);
         LearningAccessGrant grant = grants().stream()
                 .filter(g -> type.equals(g.getResourceType()) && id.equals(g.getResourceId()))
@@ -210,17 +233,17 @@ public final class LearningWorkspaceService {
                     || repos.evaluations().findAll().stream().anyMatch(x -> x.getSubjectId().equals(id));
             if (referenced) throw new IllegalStateException("Mata pelajaran masih dipakai oleh materi, jadwal, tugas, atau evaluasi.");
         }
-        boolean removed = switch (type) {
-            case TYPE_SUBJECT -> repos.subjects().deleteById(id);
-            case TYPE_MATERIAL -> repos.materials().deleteById(id);
-            case TYPE_TASK -> repos.tasks().deleteById(id);
-            case TYPE_SESSION -> repos.sessions().deleteById(id);
-            case TYPE_EVALUATION -> repos.evaluations().deleteById(id);
-            case TYPE_GOAL -> repos.goals().deleteById(id);
+        // Record and grant are removed in one transaction; a failed grant delete used to
+        // leave a grant pointing at a record that no longer exists.
+        return switch (type) {
+            case TYPE_SUBJECT -> repos.deleteRecordAndGrant(repos.subjects(), id, grant.getId());
+            case TYPE_MATERIAL -> repos.deleteRecordAndGrant(repos.materials(), id, grant.getId());
+            case TYPE_TASK -> repos.deleteRecordAndGrant(repos.tasks(), id, grant.getId());
+            case TYPE_SESSION -> repos.deleteRecordAndGrant(repos.sessions(), id, grant.getId());
+            case TYPE_EVALUATION -> repos.deleteRecordAndGrant(repos.evaluations(), id, grant.getId());
+            case TYPE_GOAL -> repos.deleteRecordAndGrant(repos.goals(), id, grant.getId());
             default -> throw new IllegalArgumentException("Jenis data tidak didukung.");
         };
-        if (removed) repos.learningAccessGrants().deleteById(grant.getId());
-        return removed;
     }
 
     /**
@@ -274,8 +297,10 @@ public final class LearningWorkspaceService {
     public DashboardData dashboard(String token, String studentId, int listLimit, int activityLimit) {
         StudentData data = loadStudentData(token, studentId);
         LocalDate today = LocalDate.now();
+        java.time.LocalTime now = java.time.LocalTime.now();
         List<StudySession> upcoming = data.sessions().stream()
-                .filter(session -> !session.getDate().isBefore(today))
+                .filter(session -> session.getDate().isAfter(today)
+                        || (session.getDate().equals(today) && !session.getStartTime().isBefore(now)))
                 .sorted(java.util.Comparator.comparing(StudySession::getDate).thenComparing(StudySession::getStartTime))
                 .limit(listLimit).toList();
         List<LearningTask> pending = data.tasks().stream()
@@ -312,12 +337,14 @@ public final class LearningWorkspaceService {
         UserAccount student = require(token, AccountRole.SISWA);
         ProgressReport report = progress(token, student.getId());
         List<PersonSummary> summaries = new ArrayList<>();
+        List<LearningAccessGrant> allGrants = grants();
         for (id.edu.homeschool.model.TeacherStudentConnection link : repos.connections().findAll()) {
             if (!student.getId().equals(link.getStudentAccountId())
                     || link.getStatus() != id.edu.homeschool.model.ConnectionStatus.ACTIVE) continue;
             UserAccount teacher = repos.accounts().findById(link.getTeacherAccountId()).orElse(null);
-            if (teacher == null) continue;
-            int shared = (int) grants().stream()
+            if (teacher == null || teacher.getRole() != AccountRole.PENGAJAR
+                    || teacher.getStatus() != id.edu.homeschool.model.AccountStatus.ACTIVE) continue;
+            int shared = (int) allGrants.stream()
                     .filter(grant -> grant.getTeacherAccountId().equals(teacher.getId())
                             && grant.getStudentAccountId().equals(student.getId())
                             && TYPE_SUBJECT.equals(grant.getResourceType()))
@@ -333,13 +360,21 @@ public final class LearningWorkspaceService {
      * The student a learning record belongs to. Teachers may only ask about records they own and
      * students may only ask about their own records.
      */
-    public String targetStudentName(String token, String resourceType, String resourceId) {        UserAccount actor = sessions.requireAccount(token);
+    public String targetStudentName(String token, String resourceType, String resourceId) {
+        if (resourceType == null || resourceType.isBlank() || resourceId == null || resourceId.isBlank()) {
+            throw new IllegalArgumentException("Data tidak ditemukan.");
+        }
+        UserAccount actor = sessions.requireAccount(token);
         LearningAccessGrant grant = grants().stream()
                 .filter(g -> resourceType.equals(g.getResourceType()) && resourceId.equals(g.getResourceId()))
                 .findFirst().orElse(null);
         if (grant == null) return "—";
         if (actor.getRole() == AccountRole.SISWA && !actor.getId().equals(grant.getStudentAccountId())) throw denied();
-        if (actor.getRole() == AccountRole.PENGAJAR && !actor.getId().equals(grant.getTeacherAccountId())) throw denied();
+        if (actor.getRole() == AccountRole.PENGAJAR) {
+            if (!actor.getId().equals(grant.getTeacherAccountId())) throw denied();
+            // Owning an old grant is not enough once the connection has ended.
+            requireConnectedStudent(actor, grant.getStudentAccountId());
+        }
         return repos.accounts().findById(grant.getStudentAccountId())
                 .map(UserAccount::getName).orElse("Siswa tidak tersedia");
     }
@@ -379,53 +414,63 @@ public final class LearningWorkspaceService {
                 goalList.size(), (int) goalList.stream().filter(LearningGoal::isAchieved).count(),
                 evaluationList.size(),
                 evaluationList.stream().mapToDouble(Evaluation::getPercentage).average().orElse(0),
-                subjectNames.size(),
+                (int) perSubject.stream().filter(subject -> subject.evaluationCount() > 0).count(),
                 perSubject);
     }
 
-    private <T> List<T> list(String token, String studentId, String type, java.util.function.Supplier<List<T>> all,
-            Function<T, String> id) {
+    private <T> List<T> list(String token, String studentId, String type, Repository<T> repository) {
         UserAccount actor = requireStudentScope(token, studentId);
-        return filterGranted(actor, studentId, type, grants(), all.get(), id);
+        return granted(actor, studentId, type, repository);
     }
 
     /**
-     * Keeps the records that a grant links to the student (and, for a teacher, to that teacher).
-     * The grants are indexed once, so the cost grows with the number of records instead of with
-     * records multiplied by grants as the previous nested scan did.
+     * Records granted to the student (and, for a teacher, granted by that teacher), resolved by
+     * an INNER JOIN in SQLite. The previous implementation loaded the whole table for every
+     * student and filtered in Java, so page cost grew with total application data and one
+     * corrupt row of another student could break a legitimate list.
      */
-    private static <T> List<T> filterGranted(UserAccount actor, String studentId, String type,
-            List<LearningAccessGrant> grants, List<T> records, Function<T, String> id) {
+    private <T> List<T> granted(UserAccount actor, String studentId, String type, Repository<T> repository) {
+        String teacherFilter = actor.getRole() == AccountRole.PENGAJAR ? actor.getId() : null;
+        if (repository instanceof id.edu.homeschool.repository.SqliteRepository<T> sqlite) {
+            return List.copyOf(sqlite.findGranted(type, studentId, teacherFilter));
+        }
         java.util.Set<String> allowed = new java.util.HashSet<>();
-        for (LearningAccessGrant grant : grants) {
+        for (LearningAccessGrant grant : grants()) {
             if (type.equals(grant.getResourceType())
                     && studentId.equals(grant.getStudentAccountId())
-                    && (actor.getRole() == AccountRole.SISWA || grant.getTeacherAccountId().equals(actor.getId()))) {
+                    && (teacherFilter == null || grant.getTeacherAccountId().equals(teacherFilter))) {
                 allowed.add(grant.getResourceId());
             }
         }
         if (allowed.isEmpty()) return List.of();
-        List<T> result = new ArrayList<>();
-        for (T value : records) {
-            if (allowed.contains(id.apply(value))) result.add(value);
-        }
-        return List.copyOf(result);
+        return repository.findAll().stream()
+                .filter(value -> allowed.contains(idOf(value)))
+                .toList();
     }
 
-    /** Every record kind of one student, read with a single authorisation check and a single grant scan. */
+    private static String idOf(Object value) {
+        if (value instanceof Subject subject) return subject.getId();
+        if (value instanceof LearningMaterial material) return material.getId();
+        if (value instanceof LearningTask task) return task.getId();
+        if (value instanceof StudySession session) return session.getId();
+        if (value instanceof Evaluation evaluation) return evaluation.getId();
+        if (value instanceof LearningGoal goal) return goal.getId();
+        return null;
+    }
+
+    /** Every record kind of one student, read with a single authorisation check. */
     private record StudentData(List<Subject> subjects, List<LearningMaterial> materials, List<LearningTask> tasks,
             List<StudySession> sessions, List<Evaluation> evaluations, List<LearningGoal> goals) { }
 
     private StudentData loadStudentData(String token, String studentId) {
         UserAccount actor = requireStudentScope(token, studentId);
-        List<LearningAccessGrant> grants = grants();
         return new StudentData(
-                filterGranted(actor, studentId, TYPE_SUBJECT, grants, repos.subjects().findAll(), Subject::getId),
-                filterGranted(actor, studentId, TYPE_MATERIAL, grants, repos.materials().findAll(), LearningMaterial::getId),
-                filterGranted(actor, studentId, TYPE_TASK, grants, repos.tasks().findAll(), LearningTask::getId),
-                filterGranted(actor, studentId, TYPE_SESSION, grants, repos.sessions().findAll(), StudySession::getId),
-                filterGranted(actor, studentId, TYPE_EVALUATION, grants, repos.evaluations().findAll(), Evaluation::getId),
-                filterGranted(actor, studentId, TYPE_GOAL, grants, repos.goals().findAll(), LearningGoal::getId));
+                granted(actor, studentId, TYPE_SUBJECT, repos.subjects()),
+                granted(actor, studentId, TYPE_MATERIAL, repos.materials()),
+                granted(actor, studentId, TYPE_TASK, repos.tasks()),
+                granted(actor, studentId, TYPE_SESSION, repos.sessions()),
+                granted(actor, studentId, TYPE_EVALUATION, repos.evaluations()),
+                granted(actor, studentId, TYPE_GOAL, repos.goals()));
     }
 
     /**
@@ -442,8 +487,9 @@ public final class LearningWorkspaceService {
         return actor;
     }
 
-    private <T> T save(String token, String studentId, String type, String id, Function<T, T> writer,
+    private <T> T save(String token, String studentId, String type, String id,
             Repository<T> repository, T value) {
+        if (id == null || id.isBlank()) throw new IllegalArgumentException("Data wajib diisi.");
         UserAccount teacher = requireTeacherForStudent(token, studentId);
         boolean recordExists = repository.findById(id).isPresent();
         LearningAccessGrant existing = grants().stream()
@@ -456,11 +502,11 @@ public final class LearningWorkspaceService {
                 || !existing.getStudentAccountId().equals(studentId))) {
             throw denied();
         }
-        T saved = writer.apply(value);
-        if (existing == null) {
-            repos.learningAccessGrants().save(new LearningAccessGrant(type, id, teacher.getId(), studentId));
-        }
-        return saved;
+        // One transaction for record + grant: a failed grant write can no longer leave an
+        // orphan record that this same method then rejects forever as an already-used id.
+        LearningAccessGrant grant = existing == null
+                ? new LearningAccessGrant(type, id, teacher.getId(), studentId) : null;
+        return repos.saveRecordAndGrant(repository, value, grant);
     }
 
     private void requireSubject(String token, String studentId, String subjectId) {
@@ -482,6 +528,13 @@ public final class LearningWorkspaceService {
                 c.getStatus() == id.edu.homeschool.model.ConnectionStatus.ACTIVE
                 && c.getTeacherAccountId().equals(teacher.getId()) && c.getStudentAccountId().equals(studentId));
         if (!active) throw denied();
+        // An ACTIVE connection row alone is not enough when the student account was disabled
+        // or is not a student account at all.
+        UserAccount student = repos.accounts().findById(studentId).orElse(null);
+        if (student == null || student.getRole() != AccountRole.SISWA
+                || student.getStatus() != id.edu.homeschool.model.AccountStatus.ACTIVE) {
+            throw denied();
+        }
     }
 
     private UserAccount require(String token, AccountRole role) {

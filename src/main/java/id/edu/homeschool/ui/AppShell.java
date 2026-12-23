@@ -187,16 +187,12 @@ public final class AppShell extends JPanel {
 
     private void buildTopBar() {
         if (workspace.isTeacher()) {
-            scopeCombo.setRenderer(new javax.swing.DefaultListCellRenderer() {
-                @Override public java.awt.Component getListCellRendererComponent(javax.swing.JList<?> list, Object value,
-                        int index, boolean selected, boolean focus) {
-                    super.getListCellRendererComponent(list, value, index, selected, focus);
-                    setText(value instanceof AccountSummary account ? account.name() : "Pilih siswa");
-                    setFont(Theme.FONT_13);
-                    setBorder(BorderFactory.createEmptyBorder(0, 6, 0, 6));
-                    return this;
-                }
-            });
+            // Keep ModernComboBox's ghosting-safe renderer; only the label text is customised.
+            // Replacing the renderer repainted the closed box as an opaque solid rectangle.
+            if (scopeCombo instanceof id.edu.homeschool.ui.design.ModernComboBox<AccountSummary> modern) {
+                modern.setLabelExtractor(value -> value instanceof AccountSummary account
+                        ? account.name() : "Pilih siswa");
+            }
             scopeCombo.setPreferredSize(new Dimension(220, Theme.CONTROL_HEIGHT));
             scopeCombo.addActionListener(event -> {
                 if (updatingScope) return;
